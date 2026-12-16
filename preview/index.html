@@ -3,12 +3,12 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>智能轮询 (Smart Polling) v2.8.1 — SillyTavern / TauriTavern 原生扩展</title>
+    <title>智能轮询 (Smart Polling) v2.8.3 — SillyTavern / TauriTavern 原生扩展</title>
     <meta
       name="description"
       content="将智能轮询 v2.7.0 重构为标准 SillyTavern / TauriTavern 第三方扩展插件，支持 GitHub 维护、无感继承旧版数据与零构建自动更新。"
     />
-    <meta property="og:title" content="智能轮询 (Smart Polling) v2.8.1" />
+    <meta property="og:title" content="智能轮询 (Smart Polling) v2.8.3" />
     <meta
       property="og:description"
       content="SillyTavern / TauriTavern 原生第三方扩展插件，零构建 ES Modules，无感继承全部旧版数据。"
@@ -102,7 +102,7 @@
   <body>
     <main>
       <p class="meta">SillyTavern / TauriTavern 原生第三方扩展 · 零构建 ES Modules</p>
-      <h1>智能轮询 (Smart Polling) <span class="version">v2.8.1</span></h1>
+      <h1>智能轮询 (Smart Polling) <span class="version">v2.8.3</span></h1>
       <p class="desc">
         由个人自用酒馆助手脚本《智能轮询 v2.7.0》重构的原生第三方扩展插件。根目录直接提供
         <code>manifest.json</code>、<code>index.js</code>、<code>style.css</code> 与模块化
@@ -121,11 +121,10 @@
       </section>
 
       <section>
-        <h2>最近更新 · v2.8.1 (2026-12-16)</h2>
+        <h2>最近更新 · v2.8.3 (2026-12-16)</h2>
         <ul>
-          <li>修复中文酒馆界面中反代预设「无」被误识别为有效反代方案并重复出现在下拉框与卡片上的问题</li>
-          <li>API 库卡片开头与顶部新增高辨识度连接方式色标（反代=紫 / 直连=绿 / 自定义=橙）+ 左侧色条 + 一键快速筛选条</li>
-          <li>自定义接口隐藏无关反代下拉框与反代标签，反代/未绑定 Key 项自动隐藏「未绑定Key」与冗余占位文字，兼容全部历史配置</li>
+          <li>极简化 API 库外观：移除顶部「连接方式筛选栏」，最常用的自定义卡片保持默认样式，仅对反代/直连卡片添加酒馆美化主题色（<code>--st-pr-quote</code>）左侧细边</li>
+          <li>零硬编码外部色值，完全融入当前酒馆美化主题</li>
         </ul>
       </section>
     </main>

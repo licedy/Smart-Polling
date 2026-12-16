@@ -346,12 +346,10 @@ export function renderApiLibTab(container) {
   const state = getState();
   const groups = Array.isArray(state.apiGroups) ? state.apiGroups : [];
   const activeGrp = uiState.activeApiGroup || '__ALL__';
-  const activeMode = uiState.activeApiModeFilter || '__ALL__';
 
   const fp = [
     getStateRev(),
     activeGrp,
-    activeMode,
     groups.join(','),
     state.savedApis.length,
     uiState.inlinePromptMode,
@@ -371,28 +369,18 @@ export function renderApiLibTab(container) {
     return 'direct';
   }
 
-  const MODE_META = {
-    proxy: { label: '反代', cls: 'st-pr-mode-proxy', dotCls: 'st-pr-dot-proxy' },
-    direct: { label: '直连', cls: 'st-pr-mode-direct', dotCls: 'st-pr-dot-direct' },
-    custom: { label: '自定义', cls: 'st-pr-mode-custom', dotCls: 'st-pr-dot-custom' },
+  const MODE_LABEL = {
+    proxy: '反代',
+    direct: '直连',
+    custom: '自定义',
   };
 
-  const groupFilteredApis = state.savedApis.filter((item) => {
+  const filteredApis = state.savedApis.filter((item) => {
     const g = String(item.group || '').trim();
     if (activeGrp === '__ALL__') return true;
     if (activeGrp === '__UNGROUPED__') return !g || !groups.includes(g);
     return g === activeGrp;
   });
-
-  const modeCounts = { proxy: 0, direct: 0, custom: 0 };
-  groupFilteredApis.forEach((item) => {
-    modeCounts[getApiConnMode(item)] += 1;
-  });
-
-  const filteredApis =
-    activeMode === '__ALL__'
-      ? groupFilteredApis
-      : groupFilteredApis.filter((item) => getApiConnMode(item) === activeMode);
 
   const groupPillsHtml =
     `<button type="button" class="st-pr-group-pill ${activeGrp === '__ALL__' ? 'st-pr-group-active' : ''}" data-action="select-api-group" data-group="__ALL__">全部 (${state.savedApis.length})</button>` +
@@ -407,15 +395,6 @@ export function renderApiLibTab(container) {
     (activeGrp !== '__ALL__' && activeGrp !== '__UNGROUPED__'
       ? `<button type="button" class="st-pr-group-pill" style="color:var(--st-pr-danger);" data-action="delete-api-group" data-group="${escapeHtml(activeGrp)}">删分组</button>`
       : '');
-
-  const modeFilterBarHtml = `
-    <div class="st-pr-mode-filter-bar">
-      <button type="button" class="st-pr-mode-chip ${activeMode === '__ALL__' ? 'st-pr-mode-chip-active' : ''}" data-action="select-api-mode-filter" data-mode="__ALL__">全部类型 (${groupFilteredApis.length})</button>
-      <button type="button" class="st-pr-mode-chip st-pr-chip-proxy ${activeMode === 'proxy' ? 'st-pr-mode-chip-active' : ''}" data-action="select-api-mode-filter" data-mode="proxy"><span class="st-pr-mode-dot st-pr-dot-proxy"></span>反代 (${modeCounts.proxy})</button>
-      <button type="button" class="st-pr-mode-chip st-pr-chip-direct ${activeMode === 'direct' ? 'st-pr-mode-chip-active' : ''}" data-action="select-api-mode-filter" data-mode="direct"><span class="st-pr-mode-dot st-pr-dot-direct"></span>直连 (${modeCounts.direct})</button>
-      <button type="button" class="st-pr-mode-chip st-pr-chip-custom ${activeMode === 'custom' ? 'st-pr-mode-chip-active' : ''}" data-action="select-api-mode-filter" data-mode="custom"><span class="st-pr-mode-dot st-pr-dot-custom"></span>自定义 (${modeCounts.custom})</button>
-    </div>
-  `;
 
   function buildProxySelectOptionsHtml(selectedPresetName) {
     const cleanSelected = normalizeProxyPresetName(selectedPresetName);
@@ -501,7 +480,6 @@ export function renderApiLibTab(container) {
           : '';
 
       const connMode = getApiConnMode(apiItem);
-      const modeInfo = MODE_META[connMode];
       const sourceBadge =
         SOURCE_LABELS[apiItem.source] || apiItem.sourceLabel || apiItem.source || '自定义';
 
@@ -523,7 +501,7 @@ export function renderApiLibTab(container) {
       }
 
       const metaTooltip = [
-        modeInfo.label,
+        MODE_LABEL[connMode],
         connMode !== 'custom' ? sourceBadge : '',
         apiItem.model || '',
         keyText,
@@ -547,7 +525,6 @@ export function renderApiLibTab(container) {
             </div>
           </div>
           <div class="st-pr-api-card-meta" title="${escapeHtml(metaTooltip)}">
-            <span class="st-pr-mode-badge ${modeInfo.cls}">${modeInfo.label}</span>
             ${connMode !== 'custom' ? `<span class="st-pr-meta-item st-pr-meta-source">${escapeHtml(sourceBadge)}</span>` : ''}
             <span class="st-pr-meta-item" style="color:var(--st-pr-quote);font-weight:600;">🤖 ${escapeHtml(apiItem.model || '默认模型')}</span>
             ${keyText ? `<span class="st-pr-meta-item">🔑 ${escapeHtml(keyText)}</span>` : ''}
@@ -559,7 +536,6 @@ export function renderApiLibTab(container) {
     .join('');
 
   const liveMode = getApiConnMode(liveSnap);
-  const liveModeInfo = MODE_META[liveMode];
   const liveKeyTag = liveSnap.secretLabel ? ` · 🔑${liveSnap.secretLabel}` : '';
   const liveProxyTag =
     liveMode === 'custom'
@@ -571,25 +547,16 @@ export function renderApiLibTab(container) {
         : liveSnap.reverseProxy
           ? ` · 🔀${formatShortUrlHost(liveSnap.reverseProxy)}`
           : '';
-  const liveSourceText = liveMode === 'custom' ? '' : ` ${liveSnap.sourceLabel}`;
-
-  const emptyTip =
-    activeMode !== '__ALL__'
-      ? `当前筛选「${MODE_META[activeMode]?.label || activeMode}」下暂无匹配 API 方案，可点击「全部类型」查看全部`
-      : '该分组下暂无 API 方案，点击上方「💾 保存当前 API」即可收录';
+  const liveSourceText = liveSnap.sourceLabel || '';
 
   container.innerHTML = `
     <div class="st-pr-section">
       <div class="st-pr-group-bar">${groupPillsHtml}</div>
-      ${modeFilterBarHtml}
 
       <div class="st-pr-capture-bar">
         <div class="st-pr-capture-info">
           <div class="st-pr-capture-title">当前酒馆 API：${escapeHtml(liveSnap.model || '未选模型')}</div>
-          <div class="st-pr-capture-sub" style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-top:2px;">
-            <span class="st-pr-mode-badge ${liveModeInfo.cls}">${liveModeInfo.label}</span>
-            <span>${escapeHtml(`${liveSourceText}${liveProxyTag}${liveKeyTag}`.replace(/^\s*·\s*/, ''))}</span>
-          </div>
+          <div class="st-pr-capture-sub">${escapeHtml(`${liveSourceText}${liveProxyTag}${liveKeyTag}`)}</div>
         </div>
         <button type="button" class="st-pr-btn st-pr-btn-primary" data-action="prompt-save-current-api" style="padding:5px 10px;">
           💾 保存当前 API
@@ -599,7 +566,7 @@ export function renderApiLibTab(container) {
       ${apiInlinePromptHtml}
 
       <div style="display:flex;flex-direction:column;gap:6px;max-height:410px;overflow-y:auto;">
-        ${savedApiCardsHtml || `<div style="text-align:center;padding:14px;color:var(--st-pr-quote);font-size:11px;">${emptyTip}</div>`}
+        ${savedApiCardsHtml || '<div style="text-align:center;padding:14px;color:var(--st-pr-quote);font-size:11px;">该分组下暂无 API 方案，点击上方「💾 保存当前 API」即可收录</div>'}
       </div>
     </div>
   `;

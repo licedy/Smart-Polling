@@ -506,12 +506,6 @@ export function mountPanelDOM() {
       uiState.inlinePromptMode = '';
       bumpStateRev();
       renderActiveTabIfNeeded();
-    } else if (action === 'select-api-mode-filter') {
-      const nextMode = btn.getAttribute('data-mode') || '__ALL__';
-      uiState.activeApiModeFilter =
-        uiState.activeApiModeFilter === nextMode && nextMode !== '__ALL__' ? '__ALL__' : nextMode;
-      bumpStateRev();
-      renderActiveTabIfNeeded();
     } else if (action === 'prompt-add-api-group') {
       uiState.inlinePromptMode = 'add_api_group';
       uiState.inlinePromptValue = '';
