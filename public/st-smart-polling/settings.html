@@ -1,0 +1,45 @@
+<div id="st-smart-polling-settings" class="st-pr-extension-settings">
+  <div class="inline-drawer">
+    <div class="inline-drawer-toggle inline-drawer-header">
+      <b>智能轮询 (Smart Polling)</b>
+      <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
+    </div>
+    <div class="inline-drawer-content">
+      <div class="st-pr-drawer-body">
+        <div class="st-pr-drawer-status" id="st-pr-drawer-status-text">
+          正在读取轮询状态与数据继承信息...
+        </div>
+
+        <div class="st-pr-drawer-actions">
+          <button type="button" class="menu_button" id="st-pr-drawer-open-panel">
+            打开控制面板
+          </button>
+          <button type="button" class="menu_button" id="st-pr-drawer-toggle-polling">
+            启动 / 暂停轮询
+          </button>
+          <button type="button" class="menu_button" id="st-pr-drawer-step-next">
+            立即步进下一节点
+          </button>
+          <button type="button" class="menu_button" id="st-pr-drawer-run-judge">
+            触发 AI 裁判
+          </button>
+        </div>
+
+        <div class="st-pr-drawer-toggles">
+          <label class="checkbox_label">
+            <input type="checkbox" id="st-pr-drawer-ball-enabled" />
+            <span>显示边缘吸附悬浮球（单击开关面板 · 双击启停轮询）</span>
+          </label>
+          <label class="checkbox_label">
+            <input type="checkbox" id="st-pr-drawer-preset-only" />
+            <span>只轮询预设（保持当前 API 不变）</span>
+          </label>
+        </div>
+
+        <div class="st-pr-drawer-hint" id="st-pr-drawer-migration-text">
+          支持原生斜杠命令：<code>/smartpoll</code>、<code>/smartpoll-toggle</code>、<code>/smartpoll-next</code>、<code>/smartpoll-judge</code>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

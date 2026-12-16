@@ -1,0 +1,13 @@
+{
+  "display_name": "智能轮询 (Smart Polling)",
+  "loading_order": 100,
+  "requires": [],
+  "optional": [],
+  "js": "index.js",
+  "css": "style.css",
+  "author": "SmartPolling Maintainer",
+  "version": "2.8.0",
+  "homePage": "https://github.com/your-username/st-smart-polling",
+  "auto_update": true,
+  "minimum_client_version": "1.12.0"
+}
