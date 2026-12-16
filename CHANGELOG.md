@@ -1,13 +1,14 @@
 # 更新日志 (Changelog)
 
-## v2.8.0 (Native Extension Refactor)
+## v2.8.0 (2026-12-16)
 
-### 架构重构
-- 从单文件酒馆助手 (JS-Slash-Runner) IIFE 脚本重构为标准 SillyTavern / TauriTavern 第三方扩展（`manifest.json` + 零构建原生 ES Modules）。
-- 模块化拆分为 `src/constants.js`、`context.js`、`state.js`、`secrets.js`、`tavern-api.js`、`presets.js`、`ai-router.js`、`polling.js` 及 `src/ui/*`，便于 GitHub 长期迭代维护。
+### 架构重构与仓库初始化
+- 从单文件酒馆助手 (JS-Slash-Runner) IIFE 脚本重构为标准 SillyTavern / TauriTavern 第三方扩展（根目录 `manifest.json` + 零构建原生 ES Modules）。
+- 模块化拆分为 `src/constants.js`、`context.js`、`state.js`、`secrets.js`、`tavern-api.js`、`presets.js`、`ai-router.js`、`polling.js` 及 `src/ui/*`，清理临时构建外壳。
+- 建立根目录 `DEV_RULES.md` 开发总规则与零依赖 `/preview/` 静态发布说明页。
 
 ### 无感数据继承
-- 完整保留 `st_preset_api_router` (`settings.json`) 与 `ST_PRESET_API_ROUTER_STATE_V280` / `V270` ~ `V160` (`localStorage`) 存储键。
+- 完整保留 `st_preset_api_router` (`settings.json`) 与 `ST_PRESET_API_ROUTER_STATE_V280` / `V270 ~ V160` (`localStorage`) 存储键。
 - 新增多数据源时间戳比对与自动迁移（含酒馆助手全局变量兜底），安装即无感继承全部 API 库、轮询方案、多套队列、AI 裁判与关键词规则。
 
 ### 原生扩展增强与修复

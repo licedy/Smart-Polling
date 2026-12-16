@@ -70,7 +70,9 @@ function ensureStylesheetLoaded() {
   if (legacyStyle) legacyStyle.remove();
 
   const existingLink = Array.from(doc.querySelectorAll('link[rel="stylesheet"]')).find(
-    (link) => link.href && (link.href === cssUrl || link.href.includes('st-smart-polling/style.css')),
+    (link) =>
+      link.href &&
+      (link.href === cssUrl || link.href.split('?')[0] === cssUrl.split('?')[0]),
   );
   if (existingLink || doc.getElementById('st-pr-ext-stylesheet')) return;
 
