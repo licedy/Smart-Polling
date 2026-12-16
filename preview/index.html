@@ -3,12 +3,12 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>智能轮询 (Smart Polling) v2.8.0 — SillyTavern / TauriTavern 原生扩展</title>
+    <title>智能轮询 (Smart Polling) v2.8.1 — SillyTavern / TauriTavern 原生扩展</title>
     <meta
       name="description"
       content="将智能轮询 v2.7.0 重构为标准 SillyTavern / TauriTavern 第三方扩展插件，支持 GitHub 维护、无感继承旧版数据与零构建自动更新。"
     />
-    <meta property="og:title" content="智能轮询 (Smart Polling) v2.8.0" />
+    <meta property="og:title" content="智能轮询 (Smart Polling) v2.8.1" />
     <meta
       property="og:description"
       content="SillyTavern / TauriTavern 原生第三方扩展插件，零构建 ES Modules，无感继承全部旧版数据。"
@@ -102,7 +102,7 @@
   <body>
     <main>
       <p class="meta">SillyTavern / TauriTavern 原生第三方扩展 · 零构建 ES Modules</p>
-      <h1>智能轮询 (Smart Polling) <span class="version">v2.8.0</span></h1>
+      <h1>智能轮询 (Smart Polling) <span class="version">v2.8.1</span></h1>
       <p class="desc">
         由个人自用酒馆助手脚本《智能轮询 v2.7.0》重构的原生第三方扩展插件。根目录直接提供
         <code>manifest.json</code>、<code>index.js</code>、<code>style.css</code> 与模块化
@@ -121,12 +121,11 @@
       </section>
 
       <section>
-        <h2>最近更新 · v2.8.0 (2026-12-16)</h2>
+        <h2>最近更新 · v2.8.1 (2026-12-16)</h2>
         <ul>
-          <li>将扩展核心文件提升至仓库根目录，完成 SillyTavern / TauriTavern 标准清单规范适配</li>
-          <li>新增多源无感数据继承（<code>settings.json</code> + <code>localStorage</code> V160~V280 + 酒馆助手全局变量兜底）</li>
-          <li>新增原生扩展抽屉、4 个斜杠命令，实装生成报错（HTTP 4xx/5xx）自动切换下一节点</li>
-          <li>清理非扩展构建模板并建立 <code>DEV_RULES.md</code> 与零依赖 <code>/preview/</code> 发布页</li>
+          <li>修复中文酒馆界面中反代预设「无」被误识别为有效反代方案并重复出现在下拉框与卡片上的问题</li>
+          <li>API 库卡片开头与顶部新增高辨识度连接方式色标（反代=紫 / 直连=绿 / 自定义=橙）+ 左侧色条 + 一键快速筛选条</li>
+          <li>自定义接口隐藏无关反代下拉框与反代标签，反代/未绑定 Key 项自动隐藏「未绑定Key」与冗余占位文字，兼容全部历史配置</li>
         </ul>
       </section>
     </main>

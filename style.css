@@ -402,7 +402,7 @@
   display: flex;
   flex-direction: column;
   gap: 5px;
-  padding: 7px 9px;
+  padding: 7px 9px 7px 11px;
   border-radius: 8px;
   border: 1px solid var(--st-pr-border);
   background-color: var(--st-pr-bg) !important;
@@ -463,6 +463,150 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.st-pr-meta-source {
+  color: var(--st-pr-text);
+  font-weight: 600;
+  opacity: 0.82;
+}
+
+/* API 连接方式色标（反代=紫 / 直连=绿 / 自定义=橙）与快速筛选栏 */
+.st-pr-mode-filter-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 7px;
+}
+
+.st-pr-mode-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--st-pr-border);
+  background: var(--st-pr-bg);
+  color: var(--st-pr-muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  line-height: 1.4;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.st-pr-mode-chip:hover {
+  color: var(--st-pr-text);
+}
+
+.st-pr-mode-chip.st-pr-mode-chip-active {
+  background: rgba(128, 128, 128, 0.14);
+  border-color: var(--st-pr-accent);
+  color: var(--st-pr-text);
+}
+
+.st-pr-chip-proxy.st-pr-mode-chip-active {
+  background: rgba(124, 58, 237, 0.14);
+  border-color: rgba(124, 58, 237, 0.55);
+  color: #6d28d9;
+}
+
+.st-pr-chip-direct.st-pr-mode-chip-active {
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(16, 185, 129, 0.55);
+  color: #047857;
+}
+
+.st-pr-chip-custom.st-pr-mode-chip-active {
+  background: rgba(245, 158, 11, 0.15);
+  border-color: rgba(245, 158, 11, 0.58);
+  color: #b45309;
+}
+
+.st-pr-mode-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.st-pr-dot-proxy {
+  background-color: #7c3aed;
+}
+
+.st-pr-dot-direct {
+  background-color: #10b981;
+}
+
+.st-pr-dot-custom {
+  background-color: #f59e0b;
+}
+
+.st-pr-mode-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 6px;
+  height: 17px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  line-height: 1;
+  flex-shrink: 0;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+
+.st-pr-mode-proxy {
+  background: rgba(124, 58, 237, 0.13);
+  border-color: rgba(124, 58, 237, 0.34);
+  color: #6d28d9;
+}
+
+.st-pr-mode-direct {
+  background: rgba(16, 185, 129, 0.13);
+  border-color: rgba(16, 185, 129, 0.36);
+  color: #047857;
+}
+
+.st-pr-mode-custom {
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(245, 158, 11, 0.38);
+  color: #b45309;
+}
+
+.st-pr-card-mode-proxy {
+  box-shadow: inset 3px 0 0 #7c3aed;
+}
+
+.st-pr-card-mode-direct {
+  box-shadow: inset 3px 0 0 #10b981;
+}
+
+.st-pr-card-mode-custom {
+  box-shadow: inset 3px 0 0 #f59e0b;
+}
+
+#st-pr-floating-panel[data-theme="night"] .st-pr-mode-proxy,
+#st-pr-floating-panel[data-theme="night"] .st-pr-chip-proxy.st-pr-mode-chip-active {
+  background: rgba(139, 92, 246, 0.22);
+  border-color: rgba(167, 139, 250, 0.48);
+  color: #c4b5fd;
+}
+
+#st-pr-floating-panel[data-theme="night"] .st-pr-mode-direct,
+#st-pr-floating-panel[data-theme="night"] .st-pr-chip-direct.st-pr-mode-chip-active {
+  background: rgba(16, 185, 129, 0.22);
+  border-color: rgba(52, 211, 153, 0.48);
+  color: #6ee7b7;
+}
+
+#st-pr-floating-panel[data-theme="night"] .st-pr-mode-custom,
+#st-pr-floating-panel[data-theme="night"] .st-pr-chip-custom.st-pr-mode-chip-active {
+  background: rgba(245, 158, 11, 0.22);
+  border-color: rgba(251, 191, 36, 0.48);
+  color: #fcd34d;
 }
 
 /* 轮询队列节点 */

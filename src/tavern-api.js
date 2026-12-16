@@ -36,6 +36,30 @@ export function ensureOptionAndSelect(selectEl, val) {
 }
 
 /**
+ * 判断反代方案名是否为空或酒馆中/英文默认占位符（如「无」、None、---）
+ */
+export function isEmptyProxyPresetName(name) {
+  const t = String(name || '').trim();
+  if (!t) return true;
+  const low = t.toLowerCase();
+  return (
+    /^[-—_]+$/.test(t) ||
+    /^[-—]{2,}/.test(t) ||
+    low === 'none' ||
+    low === 'null' ||
+    t === '无' ||
+    t === '无反代' ||
+    t === '不使用' ||
+    t === '不使用反代'
+  );
+}
+
+export function normalizeProxyPresetName(name) {
+  const t = String(name || '').trim();
+  return isEmptyProxyPresetName(t) ? '' : t;
+}
+
+/**
  * 扫描酒馆当前所有已配置的「反代方案预设」(#openai_proxy_preset / oai_settings.proxies)
  */
 export function scanAvailableProxyPresetsFromTavern() {
@@ -47,10 +71,11 @@ export function scanAvailableProxyPresetsFromTavern() {
 
   if (Array.isArray(oai.proxies)) {
     oai.proxies.forEach((p) => {
-      if (p && p.name && !seen.has(p.name)) {
-        seen.add(p.name);
+      const name = normalizeProxyPresetName(p && p.name);
+      if (name && !seen.has(name)) {
+        seen.add(name);
         list.push({
-          name: String(p.name).trim(),
+          name,
           url: String(p.url || '').trim(),
           password: String(p.password || ''),
         });
@@ -64,8 +89,8 @@ export function scanAvailableProxyPresetsFromTavern() {
       const opt = proxySel.options[i];
       const val = String(opt.value || '').trim();
       const txt = String(opt.textContent || '').trim();
-      const name = val || txt;
-      if (!name || seen.has(name) || /^[-—]+/.test(name) || name.toLowerCase() === 'none') {
+      const name = normalizeProxyPresetName(val || txt);
+      if (!name || seen.has(name)) {
         continue;
       }
       seen.add(name);
@@ -81,7 +106,7 @@ export function scanAvailableProxyPresetsFromTavern() {
 export function selectProxyPresetInDOM(selectEl, presetName) {
   if (!selectEl) return false;
   const doc = getHostDocument();
-  const target = String(presetName || '').trim();
+  const target = normalizeProxyPresetName(presetName);
   let matchedValue = null;
 
   if (selectEl.options) {
@@ -90,7 +115,7 @@ export function selectProxyPresetInDOM(selectEl, presetName) {
       const optVal = String(opt.value || '').trim();
       const optTxt = String(opt.textContent || '').trim();
       if (target === '') {
-        if (optVal === '' || optTxt === '' || /^[-—]+/.test(optTxt) || optVal.toLowerCase() === 'none') {
+        if (isEmptyProxyPresetName(optVal) || isEmptyProxyPresetName(optTxt)) {
           matchedValue = opt.value;
           break;
         }
@@ -168,44 +193,46 @@ export function readCurrentTavernApiSnapshot() {
   const proxyPassInput = /** @type {HTMLInputElement | null} */ (doc.querySelector('#openai_proxy_password'));
 
   let proxyPreset = '';
-  if (proxyPresetEl) {
-    const rawVal = String(proxyPresetEl.value || '').trim();
-    const selOpt =
-      proxyPresetEl.options && proxyPresetEl.selectedIndex >= 0
-        ? proxyPresetEl.options[proxyPresetEl.selectedIndex]
-        : null;
-    const optTxt = selOpt ? String(selOpt.textContent || '').trim() : '';
-    proxyPreset = rawVal || optTxt;
-    if (/^[-—]+/.test(proxyPreset) || proxyPreset.toLowerCase() === 'none') {
-      proxyPreset = '';
+  let reverseProxy = '';
+  let proxyPassword = '';
+
+  if (source !== 'custom') {
+    if (proxyPresetEl) {
+      const rawVal = String(proxyPresetEl.value || '').trim();
+      const selOpt =
+        proxyPresetEl.options && proxyPresetEl.selectedIndex >= 0
+          ? proxyPresetEl.options[proxyPresetEl.selectedIndex]
+          : null;
+      const optTxt = selOpt ? String(selOpt.textContent || '').trim() : '';
+      proxyPreset = normalizeProxyPresetName(rawVal || optTxt);
     }
-  }
-  if (!proxyPreset && oai.proxy_preset) {
-    proxyPreset = String(oai.proxy_preset).trim();
-  }
+    if (!proxyPreset && oai.proxy_preset) {
+      proxyPreset = normalizeProxyPresetName(oai.proxy_preset);
+    }
 
-  let reverseProxy = String(
-    (reverseProxyInput && reverseProxyInput.value !== undefined
-      ? reverseProxyInput.value
-      : oai.reverse_proxy) || '',
-  ).trim();
+    reverseProxy = String(
+      (reverseProxyInput && reverseProxyInput.value !== undefined
+        ? reverseProxyInput.value
+        : oai.reverse_proxy) || '',
+    ).trim();
 
-  let proxyPassword = String(
-    (proxyPassInput && proxyPassInput.value !== undefined
-      ? proxyPassInput.value
-      : oai.proxy_password) || '',
-  );
-
-  if (proxyPreset && Array.isArray(oai.proxies)) {
-    const matchedProxyObj = oai.proxies.find(
-      (p) => p && String(p.name || '').trim() === proxyPreset,
+    proxyPassword = String(
+      (proxyPassInput && proxyPassInput.value !== undefined
+        ? proxyPassInput.value
+        : oai.proxy_password) || '',
     );
-    if (matchedProxyObj) {
-      if (!reverseProxy && matchedProxyObj.url) {
-        reverseProxy = String(matchedProxyObj.url).trim();
-      }
-      if (!proxyPassword && matchedProxyObj.password) {
-        proxyPassword = String(matchedProxyObj.password);
+
+    if (proxyPreset && Array.isArray(oai.proxies)) {
+      const matchedProxyObj = oai.proxies.find(
+        (p) => p && String(p.name || '').trim() === proxyPreset,
+      );
+      if (matchedProxyObj) {
+        if (!reverseProxy && matchedProxyObj.url) {
+          reverseProxy = String(matchedProxyObj.url).trim();
+        }
+        if (!proxyPassword && matchedProxyObj.password) {
+          proxyPassword = String(matchedProxyObj.password);
+        }
       }
     }
   }
@@ -305,13 +332,16 @@ export async function applySavedApiConfigToTavern(apiCfg) {
   }
 
   const availableProxies = scanAvailableProxyPresetsFromTavern();
-  let effectiveProxyPreset = String(apiCfg.proxyPreset || '').trim();
+  let effectiveProxyPreset =
+    targetSource === 'custom' ? '' : normalizeProxyPresetName(apiCfg.proxyPreset);
   let effectiveReverseProxy = String(
-    apiCfg.reverseProxy !== undefined && apiCfg.reverseProxy !== ''
-      ? apiCfg.reverseProxy
-      : targetSource !== 'custom' && apiCfg.hasProxyConfig
-        ? apiCfg.customUrl || ''
-        : '',
+    targetSource === 'custom'
+      ? ''
+      : apiCfg.reverseProxy !== undefined && apiCfg.reverseProxy !== ''
+        ? apiCfg.reverseProxy
+        : apiCfg.hasProxyConfig
+          ? apiCfg.customUrl || ''
+          : '',
   ).trim();
   let effectiveProxyPassword =
     apiCfg.proxyPassword !== undefined ? String(apiCfg.proxyPassword) : undefined;
@@ -436,10 +466,6 @@ export async function applySavedApiConfigToTavern(apiCfg) {
         triggerNativeChange(revPassEl);
       }
     }
-  } else if (targetSource === 'custom' && effectiveProxyPreset) {
-    const proxyPresetEl = /** @type {HTMLSelectElement | null} */ (doc.querySelector('#openai_proxy_preset'));
-    if (oai) oai.proxy_preset = effectiveProxyPreset;
-    if (proxyPresetEl) selectProxyPresetInDOM(proxyPresetEl, effectiveProxyPreset);
   }
 
   // 3. 切换对应接口下的 URL、认证模式与模型

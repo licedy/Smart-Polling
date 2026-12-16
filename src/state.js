@@ -390,6 +390,7 @@ export const uiState = {
   isOpen: false,
   activeTab: 'queue', // 'queue' | 'profiles' | 'api_lib' | 'ai_router' | 'rules'
   activeApiGroup: '__ALL__',
+  activeApiModeFilter: '__ALL__', // '__ALL__' | 'proxy' | 'direct' | 'custom'
   editingProfileId: currentState.profiles[0] ? currentState.profiles[0].id : '',
   queueSortMode: false,
   inlinePromptMode: '',

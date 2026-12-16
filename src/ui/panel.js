@@ -30,7 +30,11 @@ import {
   syncActiveQueuePlanItems,
   uiState,
 } from '../state.js';
-import { applySavedApiConfigToTavern, readCurrentTavernApiSnapshot } from '../tavern-api.js';
+import {
+  applySavedApiConfigToTavern,
+  normalizeProxyPresetName,
+  readCurrentTavernApiSnapshot,
+} from '../tavern-api.js';
 import { cloneDeep, formatShortUrlHost, guessApiGroupByModel } from '../utils.js';
 import { syncFloatingBallInPlace } from './floating-ball.js';
 import {
@@ -157,15 +161,16 @@ async function handleConfirmInlinePrompt() {
   if (uiState.inlinePromptMode === 'save_current_api') {
     await refreshTavernSecretState();
     const snap = readCurrentTavernApiSnapshot();
-    const finalProxyPreset = chosenProxyPreset !== undefined ? chosenProxyPreset : snap.proxyPreset;
-    const finalReverseProxy =
-      snap.source === 'custom'
-        ? snap.reverseProxy
-        : chosenProxyUrl !== undefined
-          ? chosenProxyUrl
-          : snap.reverseProxy;
-    const finalCustomUrl =
-      snap.source === 'custom' ? chosenProxyUrl || snap.customUrl : finalReverseProxy;
+    const isCustom = snap.source === 'custom';
+    const finalProxyPreset = isCustom
+      ? ''
+      : normalizeProxyPresetName(proxyPresetEl ? chosenProxyPreset : snap.proxyPreset);
+    const finalReverseProxy = isCustom
+      ? ''
+      : chosenProxyUrl !== undefined
+        ? chosenProxyUrl
+        : snap.reverseProxy;
+    const finalCustomUrl = isCustom ? chosenProxyUrl || snap.customUrl : finalReverseProxy;
 
     const newApi = {
       id: `api_${Date.now()}`,
@@ -177,7 +182,7 @@ async function handleConfirmInlinePrompt() {
       customUrl: finalCustomUrl,
       proxyPreset: finalProxyPreset,
       reverseProxy: finalReverseProxy,
-      proxyPassword: snap.proxyPassword || '',
+      proxyPassword: isCustom ? '' : snap.proxyPassword || '',
       hasProxyConfig: true,
       vertexAuthMode: snap.vertexAuthMode,
       vertexRegion: snap.vertexRegion,
@@ -187,30 +192,42 @@ async function handleConfirmInlinePrompt() {
       updatedAt: new Date().toLocaleTimeString(),
     };
     state.savedApis.unshift(newApi);
-    const proxyNote = finalProxyPreset
-      ? ` · 🔀${finalProxyPreset}`
-      : finalReverseProxy
-        ? ` · 🔀${formatShortUrlHost(finalReverseProxy)}`
-        : '';
+    const proxyNote = isCustom
+      ? finalCustomUrl
+        ? ` · 🌐${formatShortUrlHost(finalCustomUrl)}`
+        : ''
+      : finalProxyPreset
+        ? ` · 🔀${finalProxyPreset}`
+        : finalReverseProxy
+          ? ` · 🔀${formatShortUrlHost(finalReverseProxy)}`
+          : '';
     uiState.statusBannerText = `💾 已保存至 API 库：「${val}」${proxyNote}${snap.secretLabel ? ` (🔑${snap.secretLabel})` : ''}`;
   } else if (uiState.inlinePromptMode === 'rename_saved_api') {
     const targetApi = getSavedApiById(uiState.inlinePromptTargetId);
     if (targetApi) {
       targetApi.name = val;
       targetApi.group = grpVal;
-      targetApi.proxyPreset = chosenProxyPreset;
-      if (targetApi.source === 'custom') {
+      const isCustom = targetApi.source === 'custom';
+      if (isCustom) {
+        targetApi.proxyPreset = '';
+        targetApi.reverseProxy = '';
+        targetApi.proxyPassword = '';
         targetApi.customUrl = chosenProxyUrl;
       } else {
+        targetApi.proxyPreset = normalizeProxyPresetName(chosenProxyPreset);
         targetApi.reverseProxy = chosenProxyUrl;
         targetApi.customUrl = chosenProxyUrl;
       }
       targetApi.hasProxyConfig = true;
-      const proxyNote = chosenProxyPreset
-        ? ` · 🔀${chosenProxyPreset}`
-        : chosenProxyUrl
+      const proxyNote = isCustom
+        ? chosenProxyUrl
           ? ` · 🌐${formatShortUrlHost(chosenProxyUrl)}`
-          : '';
+          : ''
+        : targetApi.proxyPreset
+          ? ` · 🔀${targetApi.proxyPreset}`
+          : chosenProxyUrl
+            ? ` · 🔀${formatShortUrlHost(chosenProxyUrl)}`
+            : '';
       uiState.statusBannerText = `✏️ 已更新 API 方案：「${val}」${proxyNote}${grpVal ? ` [${grpVal}]` : ''}`;
     }
   } else if (uiState.inlinePromptMode === 'add_api_group') {
@@ -489,6 +506,12 @@ export function mountPanelDOM() {
       uiState.inlinePromptMode = '';
       bumpStateRev();
       renderActiveTabIfNeeded();
+    } else if (action === 'select-api-mode-filter') {
+      const nextMode = btn.getAttribute('data-mode') || '__ALL__';
+      uiState.activeApiModeFilter =
+        uiState.activeApiModeFilter === nextMode && nextMode !== '__ALL__' ? '__ALL__' : nextMode;
+      bumpStateRev();
+      renderActiveTabIfNeeded();
     } else if (action === 'prompt-add-api-group') {
       uiState.inlinePromptMode = 'add_api_group';
       uiState.inlinePromptValue = '';
@@ -541,7 +564,7 @@ export function mountPanelDOM() {
         uiState.activeApiGroup !== '__ALL__' && uiState.activeApiGroup !== '__UNGROUPED__'
           ? uiState.activeApiGroup
           : guessApiGroupByModel(snap.model, snap.defaultName);
-      uiState.inlinePromptProxyPreset = snap.proxyPreset || '';
+      uiState.inlinePromptProxyPreset = snap.source === 'custom' ? '' : snap.proxyPreset || '';
       uiState.inlinePromptProxyUrl =
         snap.source === 'custom' ? snap.customUrl || '' : snap.reverseProxy || '';
       bumpStateRev();
@@ -550,11 +573,18 @@ export function mountPanelDOM() {
       const targetApi = getSavedApiById(apiId);
       if (targetApi) {
         await applySavedApiConfigToTavern(targetApi);
-        const proxyHint = targetApi.proxyPreset
-          ? ` · 🔀${targetApi.proxyPreset}`
-          : targetApi.reverseProxy
-            ? ` · 🔀${formatShortUrlHost(targetApi.reverseProxy)}`
-            : '';
+        const cleanProxy =
+          targetApi.source === 'custom' ? '' : normalizeProxyPresetName(targetApi.proxyPreset);
+        const proxyHint =
+          targetApi.source === 'custom'
+            ? targetApi.customUrl
+              ? ` · 🌐${formatShortUrlHost(targetApi.customUrl)}`
+              : ''
+            : cleanProxy
+              ? ` · 🔀${cleanProxy}`
+              : targetApi.reverseProxy
+                ? ` · 🔀${formatShortUrlHost(targetApi.reverseProxy)}`
+                : '';
         uiState.statusBannerText = `⚡ 已切换至 API：「${targetApi.name}」${proxyHint}${targetApi.secretLabel ? ` (🔑${targetApi.secretLabel})` : ''}`;
         saveState();
         renderActiveTabIfNeeded();
@@ -578,11 +608,16 @@ export function mountPanelDOM() {
         targetApi.secretId = snap.secretId;
         targetApi.secretLabel = snap.secretLabel;
         targetApi.updatedAt = new Date().toLocaleTimeString();
-        const proxyHint = snap.proxyPreset
-          ? ` · 🔀${snap.proxyPreset}`
-          : snap.reverseProxy
-            ? ` · 🔀${formatShortUrlHost(snap.reverseProxy)}`
-            : '';
+        const proxyHint =
+          snap.source === 'custom'
+            ? snap.customUrl
+              ? ` · 🌐${formatShortUrlHost(snap.customUrl)}`
+              : ''
+            : snap.proxyPreset
+              ? ` · 🔀${snap.proxyPreset}`
+              : snap.reverseProxy
+                ? ` · 🔀${formatShortUrlHost(snap.reverseProxy)}`
+                : '';
         uiState.statusBannerText = `🔄 已更新 API：「${targetApi.name}」${proxyHint}${snap.secretLabel ? ` (🔑${snap.secretLabel})` : ''}`;
         saveState();
         renderActiveTabIfNeeded();
@@ -594,7 +629,8 @@ export function mountPanelDOM() {
         uiState.inlinePromptTargetId = apiId;
         uiState.inlinePromptValue = targetApi.name;
         uiState.inlinePromptGroupValue = targetApi.group || '';
-        uiState.inlinePromptProxyPreset = targetApi.proxyPreset || '';
+        uiState.inlinePromptProxyPreset =
+          targetApi.source === 'custom' ? '' : normalizeProxyPresetName(targetApi.proxyPreset);
         uiState.inlinePromptProxyUrl =
           targetApi.source === 'custom'
             ? targetApi.customUrl || ''

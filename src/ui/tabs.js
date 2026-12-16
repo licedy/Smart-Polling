@@ -30,6 +30,7 @@ import {
   uiState,
 } from '../state.js';
 import {
+  normalizeProxyPresetName,
   readCurrentTavernApiSnapshot,
   scanAvailableProxyPresetsFromTavern,
 } from '../tavern-api.js';
@@ -345,10 +346,12 @@ export function renderApiLibTab(container) {
   const state = getState();
   const groups = Array.isArray(state.apiGroups) ? state.apiGroups : [];
   const activeGrp = uiState.activeApiGroup || '__ALL__';
+  const activeMode = uiState.activeApiModeFilter || '__ALL__';
 
   const fp = [
     getStateRev(),
     activeGrp,
+    activeMode,
     groups.join(','),
     state.savedApis.length,
     uiState.inlinePromptMode,
@@ -361,12 +364,35 @@ export function renderApiLibTab(container) {
   const liveSnap = readCurrentTavernApiSnapshot();
   const availableProxies = scanAvailableProxyPresetsFromTavern();
 
-  const filteredApis = state.savedApis.filter((item) => {
+  function getApiConnMode(item) {
+    if (!item || item.source === 'custom') return 'custom';
+    const cleanProxy = normalizeProxyPresetName(item.proxyPreset);
+    if (cleanProxy || String(item.reverseProxy || '').trim()) return 'proxy';
+    return 'direct';
+  }
+
+  const MODE_META = {
+    proxy: { label: '反代', cls: 'st-pr-mode-proxy', dotCls: 'st-pr-dot-proxy' },
+    direct: { label: '直连', cls: 'st-pr-mode-direct', dotCls: 'st-pr-dot-direct' },
+    custom: { label: '自定义', cls: 'st-pr-mode-custom', dotCls: 'st-pr-dot-custom' },
+  };
+
+  const groupFilteredApis = state.savedApis.filter((item) => {
     const g = String(item.group || '').trim();
     if (activeGrp === '__ALL__') return true;
     if (activeGrp === '__UNGROUPED__') return !g || !groups.includes(g);
     return g === activeGrp;
   });
+
+  const modeCounts = { proxy: 0, direct: 0, custom: 0 };
+  groupFilteredApis.forEach((item) => {
+    modeCounts[getApiConnMode(item)] += 1;
+  });
+
+  const filteredApis =
+    activeMode === '__ALL__'
+      ? groupFilteredApis
+      : groupFilteredApis.filter((item) => getApiConnMode(item) === activeMode);
 
   const groupPillsHtml =
     `<button type="button" class="st-pr-group-pill ${activeGrp === '__ALL__' ? 'st-pr-group-active' : ''}" data-action="select-api-group" data-group="__ALL__">全部 (${state.savedApis.length})</button>` +
@@ -382,17 +408,27 @@ export function renderApiLibTab(container) {
       ? `<button type="button" class="st-pr-group-pill" style="color:var(--st-pr-danger);" data-action="delete-api-group" data-group="${escapeHtml(activeGrp)}">删分组</button>`
       : '');
 
+  const modeFilterBarHtml = `
+    <div class="st-pr-mode-filter-bar">
+      <button type="button" class="st-pr-mode-chip ${activeMode === '__ALL__' ? 'st-pr-mode-chip-active' : ''}" data-action="select-api-mode-filter" data-mode="__ALL__">全部类型 (${groupFilteredApis.length})</button>
+      <button type="button" class="st-pr-mode-chip st-pr-chip-proxy ${activeMode === 'proxy' ? 'st-pr-mode-chip-active' : ''}" data-action="select-api-mode-filter" data-mode="proxy"><span class="st-pr-mode-dot st-pr-dot-proxy"></span>反代 (${modeCounts.proxy})</button>
+      <button type="button" class="st-pr-mode-chip st-pr-chip-direct ${activeMode === 'direct' ? 'st-pr-mode-chip-active' : ''}" data-action="select-api-mode-filter" data-mode="direct"><span class="st-pr-mode-dot st-pr-dot-direct"></span>直连 (${modeCounts.direct})</button>
+      <button type="button" class="st-pr-mode-chip st-pr-chip-custom ${activeMode === 'custom' ? 'st-pr-mode-chip-active' : ''}" data-action="select-api-mode-filter" data-mode="custom"><span class="st-pr-mode-dot st-pr-dot-custom"></span>自定义 (${modeCounts.custom})</button>
+    </div>
+  `;
+
   function buildProxySelectOptionsHtml(selectedPresetName) {
+    const cleanSelected = normalizeProxyPresetName(selectedPresetName);
     const choices = availableProxies.slice();
-    if (selectedPresetName && !choices.some((p) => p.name === selectedPresetName)) {
-      choices.unshift({ name: selectedPresetName, url: '', password: '' });
+    if (cleanSelected && !choices.some((p) => p.name === cleanSelected)) {
+      choices.unshift({ name: cleanSelected, url: '', password: '' });
     }
     return (
-      '<option value="">-- 无反代方案 / 直连或仅填反代URL --</option>' +
+      '<option value="">-- 不使用反代 / 官方直连 --</option>' +
       choices
         .map((p) => {
           const urlHint = p.url ? ` (${formatShortUrlHost(p.url)})` : '';
-          return `<option value="${escapeHtml(p.name)}" data-proxy-url="${escapeHtml(p.url || '')}" ${p.name === selectedPresetName ? 'selected' : ''}>🔀 ${escapeHtml(p.name + urlHint)}</option>`;
+          return `<option value="${escapeHtml(p.name)}" data-proxy-url="${escapeHtml(p.url || '')}" ${p.name === cleanSelected ? 'selected' : ''}>🔀 ${escapeHtml(p.name + urlHint)}</option>`;
         })
         .join('')
     );
@@ -411,6 +447,20 @@ export function renderApiLibTab(container) {
       uiState.inlinePromptMode === 'save_current_api'
         ? liveSnap.source === 'custom'
         : !editingApi || editingApi.source === 'custom';
+    const proxyRowHtml = isCustomSrc
+      ? `
+        <div style="display:flex;align-items:center;gap:5px;">
+          <input type="text" id="st-pr-inline-prompt-proxy-url" class="st-pr-input" value="${escapeHtml(uiState.inlinePromptProxyUrl)}" placeholder="自定义 API URL (如 https://.../v1)" style="flex:1;min-width:0;font-family:monospace;font-size:11px;" />
+        </div>
+      `
+      : `
+        <div style="display:flex;align-items:center;gap:5px;">
+          <select id="st-pr-inline-prompt-proxy-preset" class="st-pr-select" style="width:152px;flex-shrink:0;" title="绑定酒馆反代方案预设（切换 AI Studio / 官方源时自动同步切反代）">
+            ${buildProxySelectOptionsHtml(uiState.inlinePromptProxyPreset)}
+          </select>
+          <input type="text" id="st-pr-inline-prompt-proxy-url" class="st-pr-input" value="${escapeHtml(uiState.inlinePromptProxyUrl)}" placeholder="反代 URL (留空则跟随反代方案或直连)" style="flex:1;min-width:0;font-family:monospace;font-size:11px;" />
+        </div>
+      `;
     apiInlinePromptHtml = `
       <div class="st-pr-inline-prompt" style="margin-bottom:7px;flex-direction:column;align-items:stretch;gap:5px;">
         <div style="display:flex;align-items:center;gap:5px;">
@@ -427,12 +477,7 @@ export function renderApiLibTab(container) {
           <button class="st-pr-btn st-pr-btn-sm st-pr-btn-primary" data-action="confirm-inline-prompt">保存</button>
           <button class="st-pr-btn st-pr-btn-sm" data-action="cancel-inline-prompt">取消</button>
         </div>
-        <div style="display:flex;align-items:center;gap:5px;">
-          <select id="st-pr-inline-prompt-proxy-preset" class="st-pr-select" style="width:140px;flex-shrink:0;" title="绑定酒馆反代方案预设（切换 AI Studio / Vertex AI 时自动同步切反代）">
-            ${buildProxySelectOptionsHtml(uiState.inlinePromptProxyPreset)}
-          </select>
-          <input type="text" id="st-pr-inline-prompt-proxy-url" class="st-pr-input" value="${escapeHtml(uiState.inlinePromptProxyUrl)}" placeholder="${isCustomSrc ? '自定义 API URL (如 https://.../v1)' : '反代 URL (留空则跟随反代方案或直连)'}" style="flex:1;min-width:0;font-family:monospace;font-size:11px;" />
-        </div>
+        ${proxyRowHtml}
       </div>
     `;
   } else if (uiState.inlinePromptMode === 'add_api_group') {
@@ -453,28 +498,42 @@ export function renderApiLibTab(container) {
         ? matchedSec.label
         : apiItem.secretLabel
           ? apiItem.secretLabel
-          : '未绑定Key';
+          : '';
 
+      const connMode = getApiConnMode(apiItem);
+      const modeInfo = MODE_META[connMode];
       const sourceBadge =
         SOURCE_LABELS[apiItem.source] || apiItem.sourceLabel || apiItem.source || '自定义';
 
+      const cleanProxyPreset = normalizeProxyPresetName(apiItem.proxyPreset);
       let proxyOrHostBadge = '';
-      if (apiItem.source === 'custom') {
-        const hostStr = apiItem.customUrl ? formatShortUrlHost(apiItem.customUrl) : '未填URL';
-        proxyOrHostBadge = `${apiItem.proxyPreset ? `🔀 ${apiItem.proxyPreset} · ` : ''}🌐 ${hostStr}`;
-      } else if (apiItem.proxyPreset) {
-        const pHost = apiItem.reverseProxy ? ` (${formatShortUrlHost(apiItem.reverseProxy)})` : '';
-        proxyOrHostBadge = `🔀 反代: ${apiItem.proxyPreset}${pHost}`;
-      } else if (apiItem.reverseProxy) {
-        proxyOrHostBadge = `🔀 反代: ${formatShortUrlHost(apiItem.reverseProxy)}`;
-      } else if (apiItem.source === 'vertexai') {
-        proxyOrHostBadge = `🌐 直连 (${apiItem.vertexRegion || 'us-central1'})`;
-      } else {
-        proxyOrHostBadge = '🌐 官方直连/无反代';
+      if (connMode === 'custom') {
+        if (apiItem.customUrl) {
+          proxyOrHostBadge = `🌐 ${formatShortUrlHost(apiItem.customUrl)}`;
+        }
+      } else if (connMode === 'proxy') {
+        if (cleanProxyPreset) {
+          const pHost = apiItem.reverseProxy ? ` (${formatShortUrlHost(apiItem.reverseProxy)})` : '';
+          proxyOrHostBadge = `🔀 ${cleanProxyPreset}${pHost}`;
+        } else if (apiItem.reverseProxy) {
+          proxyOrHostBadge = `🔀 ${formatShortUrlHost(apiItem.reverseProxy)}`;
+        }
+      } else if (apiItem.source === 'vertexai' && apiItem.vertexRegion) {
+        proxyOrHostBadge = `🌐 ${apiItem.vertexRegion}`;
       }
 
+      const metaTooltip = [
+        modeInfo.label,
+        connMode !== 'custom' ? sourceBadge : '',
+        apiItem.model || '',
+        keyText,
+        proxyOrHostBadge,
+      ]
+        .filter(Boolean)
+        .join(' | ');
+
       return `
-        <div class="st-pr-api-card">
+        <div class="st-pr-api-card st-pr-card-mode-${connMode}">
           <div class="st-pr-api-card-head">
             <div class="st-pr-api-card-title-wrap">
               ${apiItem.group ? `<span class="st-pr-api-grp-tag">${escapeHtml(apiItem.group)}</span>` : ''}
@@ -483,41 +542,54 @@ export function renderApiLibTab(container) {
             <div style="display:flex;align-items:center;gap:3px;flex-shrink:0;">
               <button class="st-pr-btn st-pr-btn-sm st-pr-btn-primary" data-action="switch-saved-api-now" data-api-id="${escapeHtml(apiItem.id)}" title="立即切换到此 API 方案（接口源+反代方案+密钥+模型同步切换）">切换</button>
               <button class="st-pr-btn st-pr-btn-sm" data-action="overwrite-saved-api" data-api-id="${escapeHtml(apiItem.id)}" title="用酒馆当前接口源+反代方案+Key+模型覆盖更新此项">更新</button>
-              <button class="st-pr-btn st-pr-btn-sm" data-action="rename-saved-api" data-api-id="${escapeHtml(apiItem.id)}" title="修改名称、分组与绑定反代方案">编辑</button>
+              <button class="st-pr-btn st-pr-btn-sm" data-action="rename-saved-api" data-api-id="${escapeHtml(apiItem.id)}" title="修改名称、分组与地址配置">编辑</button>
               <button class="st-pr-btn st-pr-btn-sm st-pr-btn-danger" data-action="delete-saved-api" data-api-id="${escapeHtml(apiItem.id)}">删</button>
             </div>
           </div>
-          <div class="st-pr-api-card-meta" title="${escapeHtml(`${sourceBadge} | ${proxyOrHostBadge} | ${apiItem.model || ''} | ${keyText}`)}">
-            <span class="st-pr-meta-item" style="color:var(--st-pr-accent);font-weight:700;">📡 ${escapeHtml(sourceBadge)}</span>
+          <div class="st-pr-api-card-meta" title="${escapeHtml(metaTooltip)}">
+            <span class="st-pr-mode-badge ${modeInfo.cls}">${modeInfo.label}</span>
+            ${connMode !== 'custom' ? `<span class="st-pr-meta-item st-pr-meta-source">${escapeHtml(sourceBadge)}</span>` : ''}
             <span class="st-pr-meta-item" style="color:var(--st-pr-quote);font-weight:600;">🤖 ${escapeHtml(apiItem.model || '默认模型')}</span>
-            <span class="st-pr-meta-item">🔑 ${escapeHtml(keyText)}</span>
-            <span class="st-pr-meta-item">${escapeHtml(proxyOrHostBadge)}</span>
+            ${keyText ? `<span class="st-pr-meta-item">🔑 ${escapeHtml(keyText)}</span>` : ''}
+            ${proxyOrHostBadge ? `<span class="st-pr-meta-item">${escapeHtml(proxyOrHostBadge)}</span>` : ''}
           </div>
         </div>
       `;
     })
     .join('');
 
+  const liveMode = getApiConnMode(liveSnap);
+  const liveModeInfo = MODE_META[liveMode];
   const liveKeyTag = liveSnap.secretLabel ? ` · 🔑${liveSnap.secretLabel}` : '';
   const liveProxyTag =
-    liveSnap.source === 'custom'
+    liveMode === 'custom'
       ? liveSnap.customUrl
         ? ` · 🌐${formatShortUrlHost(liveSnap.customUrl)}`
         : ''
       : liveSnap.proxyPreset
-        ? ` · 🔀反代:${liveSnap.proxyPreset}`
+        ? ` · 🔀${liveSnap.proxyPreset}`
         : liveSnap.reverseProxy
-          ? ` · 🔀反代:${formatShortUrlHost(liveSnap.reverseProxy)}`
+          ? ` · 🔀${formatShortUrlHost(liveSnap.reverseProxy)}`
           : '';
+  const liveSourceText = liveMode === 'custom' ? '' : ` ${liveSnap.sourceLabel}`;
+
+  const emptyTip =
+    activeMode !== '__ALL__'
+      ? `当前筛选「${MODE_META[activeMode]?.label || activeMode}」下暂无匹配 API 方案，可点击「全部类型」查看全部`
+      : '该分组下暂无 API 方案，点击上方「💾 保存当前 API」即可收录';
 
   container.innerHTML = `
     <div class="st-pr-section">
       <div class="st-pr-group-bar">${groupPillsHtml}</div>
+      ${modeFilterBarHtml}
 
       <div class="st-pr-capture-bar">
         <div class="st-pr-capture-info">
           <div class="st-pr-capture-title">当前酒馆 API：${escapeHtml(liveSnap.model || '未选模型')}</div>
-          <div class="st-pr-capture-sub">${escapeHtml(liveSnap.sourceLabel)}${escapeHtml(liveProxyTag)}${escapeHtml(liveKeyTag)}</div>
+          <div class="st-pr-capture-sub" style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-top:2px;">
+            <span class="st-pr-mode-badge ${liveModeInfo.cls}">${liveModeInfo.label}</span>
+            <span>${escapeHtml(`${liveSourceText}${liveProxyTag}${liveKeyTag}`.replace(/^\s*·\s*/, ''))}</span>
+          </div>
         </div>
         <button type="button" class="st-pr-btn st-pr-btn-primary" data-action="prompt-save-current-api" style="padding:5px 10px;">
           💾 保存当前 API
@@ -527,7 +599,7 @@ export function renderApiLibTab(container) {
       ${apiInlinePromptHtml}
 
       <div style="display:flex;flex-direction:column;gap:6px;max-height:410px;overflow-y:auto;">
-        ${savedApiCardsHtml || '<div style="text-align:center;padding:14px;color:var(--st-pr-quote);font-size:11px;">该分组下暂无 API 方案，点击上方「💾 保存当前 API」即可收录（自动包含反代方案）</div>'}
+        ${savedApiCardsHtml || `<div style="text-align:center;padding:14px;color:var(--st-pr-quote);font-size:11px;">${emptyTip}</div>`}
       </div>
     </div>
   `;
