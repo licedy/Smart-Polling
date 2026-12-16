@@ -27,6 +27,7 @@ import {
   getState,
   replaceState,
   saveState,
+  switchActiveQueuePlan,
   syncActiveQueuePlanItems,
   uiState,
 } from '../state.js';
@@ -256,10 +257,9 @@ async function handleConfirmInlinePrompt() {
         : [],
     };
     state.queuePlans.push(newPlan);
-    state.activeQueuePlanId = newPlan.id;
+    switchActiveQueuePlan(newPlan.id);
     state.currentQueueIndex = 0;
     state.currentStepInNode = 0;
-    syncActiveQueuePlanItems();
     uiState.statusBannerText = `📋 已新建队列：「${val}」`;
   } else if (uiState.inlinePromptMode === 'save_as_queue_plan') {
     const currentPlan = syncActiveQueuePlanItems();
@@ -273,8 +273,9 @@ async function handleConfirmInlinePrompt() {
       items: clonedItems,
     };
     state.queuePlans.push(newPlan);
-    state.activeQueuePlanId = newPlan.id;
-    syncActiveQueuePlanItems();
+    switchActiveQueuePlan(newPlan.id);
+    state.currentQueueIndex = 0;
+    state.currentStepInNode = 0;
     uiState.statusBannerText = `📑 已另存队列：「${val}」`;
   } else if (uiState.inlinePromptMode === 'rename_queue_plan') {
     const currentPlan = syncActiveQueuePlanItems();
@@ -687,11 +688,15 @@ export function mountPanelDOM() {
         syncHeaderAndBadgesInPlace();
         return;
       }
-      st.queuePlans = st.queuePlans.filter((qp) => qp.id !== st.activeQueuePlanId);
-      st.activeQueuePlanId = st.queuePlans[0].id;
+      const deletedId = st.activeQueuePlanId;
+      st.queuePlans = st.queuePlans.filter((qp) => qp.id !== deletedId);
+      const nextPlan = st.queuePlans[0];
+      if (nextPlan) {
+        st.activeQueuePlanId = nextPlan.id;
+        st.queue = Array.isArray(nextPlan.items) ? nextPlan.items : [];
+      }
       st.currentQueueIndex = 0;
       st.currentStepInNode = 0;
-      syncActiveQueuePlanItems();
       saveState();
       renderActiveTabIfNeeded();
     } else if (action === 'prompt-save-as-judge-scheme') {
@@ -966,10 +971,9 @@ export function mountPanelDOM() {
       return;
     }
     if (t.id === 'st-pr-queue-plan-selector') {
-      st.activeQueuePlanId = t.value;
+      const plan = switchActiveQueuePlan(t.value);
       st.currentQueueIndex = 0;
       st.currentStepInNode = 0;
-      const plan = syncActiveQueuePlanItems();
       uiState.statusBannerText = `📋 已切换队列：「${plan ? plan.name : ''}」`;
       saveState();
       renderActiveTabIfNeeded();

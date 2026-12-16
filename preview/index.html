@@ -3,12 +3,12 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>智能轮询 (Smart Polling) v2.8.3 — SillyTavern / TauriTavern 原生扩展</title>
+    <title>智能轮询 (Smart Polling) v2.8.4 — SillyTavern / TauriTavern 原生扩展</title>
     <meta
       name="description"
       content="将智能轮询 v2.7.0 重构为标准 SillyTavern / TauriTavern 第三方扩展插件，支持 GitHub 维护、无感继承旧版数据与零构建自动更新。"
     />
-    <meta property="og:title" content="智能轮询 (Smart Polling) v2.8.3" />
+    <meta property="og:title" content="智能轮询 (Smart Polling) v2.8.4" />
     <meta
       property="og:description"
       content="SillyTavern / TauriTavern 原生第三方扩展插件，零构建 ES Modules，无感继承全部旧版数据。"
@@ -102,7 +102,7 @@
   <body>
     <main>
       <p class="meta">SillyTavern / TauriTavern 原生第三方扩展 · 零构建 ES Modules</p>
-      <h1>智能轮询 (Smart Polling) <span class="version">v2.8.3</span></h1>
+      <h1>智能轮询 (Smart Polling) <span class="version">v2.8.4</span></h1>
       <p class="desc">
         由个人自用酒馆助手脚本《智能轮询 v2.7.0》重构的原生第三方扩展插件。根目录直接提供
         <code>manifest.json</code>、<code>index.js</code>、<code>style.css</code> 与模块化
@@ -121,10 +121,10 @@
       </section>
 
       <section>
-        <h2>最近更新 · v2.8.3 (2026-12-16)</h2>
+        <h2>最近更新 · v2.8.4 (2026-12-16)</h2>
         <ul>
-          <li>极简化 API 库外观：移除顶部「连接方式筛选栏」，最常用的自定义卡片保持默认样式，仅对反代/直连卡片添加酒馆美化主题色（<code>--st-pr-quote</code>）左侧细边</li>
-          <li>零硬编码外部色值，完全融入当前酒馆美化主题</li>
+          <li>修复多套轮询队列切换、新建、另存与删除时的引用串写 Bug：不再把旧队列覆盖到目标队列或让多套队列共享同一节点列表</li>
+          <li>新增安全队列切换函数 <code>switchActiveQueuePlan</code> 并加固状态初始化隔离，确保每套轮询队列完全独立修改</li>
         </ul>
       </section>
     </main>

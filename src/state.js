@@ -125,12 +125,18 @@ export function normalizeState(raw) {
       },
     ];
     merged.activeQueuePlanId = 'qplan_default';
+  } else {
+    merged.queuePlans = merged.queuePlans.map((qp, idx) => ({
+      id: qp && qp.id ? String(qp.id) : `qplan_${idx}`,
+      name: qp && qp.name ? String(qp.name) : `轮询队列 #${idx + 1}`,
+      items: Array.isArray(qp && qp.items) ? cloneDeep(qp.items) : [],
+    }));
   }
 
   const activePlan =
     merged.queuePlans.find((qp) => qp.id === merged.activeQueuePlanId) || merged.queuePlans[0];
   merged.activeQueuePlanId = activePlan.id;
-  merged.queue = Array.isArray(activePlan.items) ? activePlan.items : [];
+  merged.queue = activePlan.items;
 
   merged.aiRouter = Object.assign(
     {},
@@ -467,9 +473,53 @@ export function syncActiveQueuePlanItems() {
     currentState.queuePlans[0];
   if (plan) {
     currentState.activeQueuePlanId = plan.id;
-    plan.items = currentState.queue;
+    if (!Array.isArray(plan.items)) {
+      plan.items = [];
+    }
+    const ownedByOtherPlan = currentState.queuePlans.some(
+      (qp) => qp.id !== plan.id && qp.items === currentState.queue,
+    );
+    if (ownedByOtherPlan || !Array.isArray(currentState.queue)) {
+      currentState.queue = plan.items;
+    } else {
+      plan.items = currentState.queue;
+    }
   }
   return plan;
+}
+
+/**
+ * 安全切换当前激活的轮询队列：
+ * 先保留旧队列的 items，再把 currentState.queue 指向目标队列自己独立的 items 数组，
+ * 避免切换/新建/另存/删除队列时把旧队列覆盖到目标队列或共享同一数组引用。
+ */
+export function switchActiveQueuePlan(targetPlanId) {
+  const prevPlan = currentState.queuePlans.find(
+    (qp) => qp.id === currentState.activeQueuePlanId,
+  );
+  if (prevPlan && Array.isArray(currentState.queue)) {
+    const ownedByOther = currentState.queuePlans.some(
+      (qp) => qp.id !== prevPlan.id && qp.items === currentState.queue,
+    );
+    if (!ownedByOther) {
+      prevPlan.items = currentState.queue;
+    }
+  }
+
+  const nextPlan =
+    currentState.queuePlans.find((qp) => qp.id === targetPlanId) ||
+    currentState.queuePlans[0];
+  if (nextPlan) {
+    if (!Array.isArray(nextPlan.items)) {
+      nextPlan.items = [];
+    }
+    if (prevPlan && prevPlan.id !== nextPlan.id && nextPlan.items === prevPlan.items) {
+      nextPlan.items = cloneDeep(nextPlan.items);
+    }
+    currentState.activeQueuePlanId = nextPlan.id;
+    currentState.queue = nextPlan.items;
+  }
+  return nextPlan;
 }
 
 export function getSavedApiById(id) {

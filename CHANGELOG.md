@@ -1,5 +1,9 @@
 # 更新日志 (Changelog)
 
+## v2.8.4 (2026-12-16)
+- 修复多套轮询队列（`queuePlans`）在切换、新建、另存或删除时，由于未将 `state.queue` 指向目标队列自身的 `items` 数组，导致 `syncActiveQueuePlanItems()` 将旧队列覆盖到目标队列、并使多套队列共享同一数组引用（改一个队列另一个跟着变）的严重 Bug。
+- 新增 `switchActiveQueuePlan()` 安全切换函数并在 `normalizeState()` 与 `syncActiveQueuePlanItems()` 中加固跨队列引用隔离。
+
 ## v2.8.3 (2026-12-16)
 - 极简化 API 库外观：移除顶部「连接方式筛选栏」；最常用的 `自定义` 卡片恢复默认外观（无额外色边），仅对少用的 `反代` 与 `直连` 卡片统一使用酒馆美化主题色变量（`--st-pr-quote` / 跟随 `--SmartThemeQuoteColor`）绘制左侧细边，完全融入当前酒馆美化。
 
