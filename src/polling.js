@@ -26,6 +26,9 @@ import { applySavedApiConfigToTavern } from './tavern-api.js';
 
 /** @type {(() => void) | null} */
 let uiRefreshHook = null;
+/** @type {ReturnType<typeof setTimeout> | null} */
+let entryStateApplyTimer = null;
+let entryStateApplySeq = 0;
 
 export function registerUiRefreshHook(fn) {
   uiRefreshHook = fn;
@@ -50,9 +53,11 @@ export async function applyProfileToTavern(profile, triggerReason) {
     }
 
     const targetPreset = String(profile.presetName || '').trim();
+    let didSwitchPreset = false;
     if (targetPreset) {
       const currentPreset = getCurrentActivePresetNameFromDOM();
       if (currentPreset !== targetPreset) {
+        didSwitchPreset = true;
         let switched = false;
         const oaiPresetSel = /** @type {HTMLSelectElement | null} */ (
           doc.querySelector('#settings_preset_openai')
@@ -79,14 +84,24 @@ export async function applyProfileToTavern(profile, triggerReason) {
       }
     }
 
+    // 每次切换递增序号并清理旧定时器，防止连续快速切换时旧条目状态覆盖新方案
+    const applySeq = ++entryStateApplySeq;
+    if (entryStateApplyTimer) {
+      clearTimeout(entryStateApplyTimer);
+      entryStateApplyTimer = null;
+    }
+
     if (profile.entryStateVersionId || profile.entryStateVersionName) {
-      setTimeout(() => {
+      const delayMs = didSwitchPreset ? 150 : 30;
+      entryStateApplyTimer = setTimeout(() => {
+        entryStateApplyTimer = null;
+        if (applySeq !== entryStateApplySeq) return;
         applyEntryStateVersionToTavern(
           targetPreset || getCurrentActivePresetNameFromDOM(),
           profile.entryStateVersionId,
           profile.entryStateVersionName,
         );
-      }, 80);
+      }, delayMs);
     }
 
     if (state.aiRouter.currentActiveProfileId !== profile.id) {

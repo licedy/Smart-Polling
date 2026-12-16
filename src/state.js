@@ -181,9 +181,13 @@ export function normalizeState(raw) {
   }
 
   ar.decisionLogs = Array.isArray(ar.decisionLogs) ? ar.decisionLogs.slice(0, 10) : [];
+  ar.deletedBuiltInSchemeIds = Array.isArray(ar.deletedBuiltInSchemeIds)
+    ? ar.deletedBuiltInSchemeIds.map((id) => String(id))
+    : [];
 
   if (!Array.isArray(ar.judgeSchemes) || ar.judgeSchemes.length === 0) {
     ar.judgeSchemes = cloneDeep(DEFAULT_JUDGE_SCHEMES);
+    ar.deletedBuiltInSchemeIds = [];
   } else {
     const builtInMap = {};
     DEFAULT_JUDGE_SCHEMES.forEach((d) => {
@@ -191,18 +195,18 @@ export function normalizeState(raw) {
     });
     ar.judgeSchemes = ar.judgeSchemes.map((sc, i) => {
       const def = builtInMap[sc.id];
-      const upgradedPrompt =
-        def && (!sc.systemPrompt || sc.systemPrompt.indexOf('{{chat_vitals}}') === -1)
-          ? def.systemPrompt
-          : sc.systemPrompt || DEFAULT_JUDGE_SCHEMES[0].systemPrompt;
+      const preservedPrompt =
+        typeof sc.systemPrompt === 'string' && sc.systemPrompt.trim()
+          ? sc.systemPrompt
+          : (def && def.systemPrompt) || DEFAULT_JUDGE_SCHEMES[0].systemPrompt;
       return Object.assign(
         {
           id: sc.id || `judge_custom_${i}`,
           name: def ? def.name : sc.name || `裁判方案 ${i + 1}`,
-          apiUrl: sc.apiUrl || ar.apiUrl || '',
-          apiKey: sc.apiKey || ar.apiKey || '',
-          model: sc.model || ar.model || '',
-          availableModels: Array.isArray(sc.availableModels) ? sc.availableModels : [],
+          apiUrl: sc.apiUrl !== undefined ? sc.apiUrl : ar.apiUrl || '',
+          apiKey: sc.apiKey !== undefined ? sc.apiKey : ar.apiKey || '',
+          model: sc.model !== undefined ? sc.model : ar.model || '',
+          availableModels: Array.isArray(sc.availableModels) ? cloneDeep(sc.availableModels) : [],
           mode: sc.mode || 'every_n_turns',
           judgeIntervalTurns: sc.judgeIntervalTurns || 3,
           minTurnsBeforeSwitch: sc.minTurnsBeforeSwitch || 1,
@@ -212,21 +216,27 @@ export function normalizeState(raw) {
           perMessageCharLimit: sc.perMessageCharLimit || 900,
           readCharCard: sc.readCharCard !== false,
           analyzeTextVitals: sc.analyzeTextVitals !== false,
-          systemPrompt: upgradedPrompt,
+          systemPrompt: preservedPrompt,
         },
         sc,
-        { systemPrompt: upgradedPrompt },
+        {
+          availableModels: Array.isArray(sc.availableModels) ? cloneDeep(sc.availableModels) : [],
+          systemPrompt: preservedPrompt,
+        },
       );
     });
     DEFAULT_JUDGE_SCHEMES.forEach((defSc) => {
-      if (!ar.judgeSchemes.some((s) => s.id === defSc.id)) {
+      if (
+        !ar.deletedBuiltInSchemeIds.includes(defSc.id) &&
+        !ar.judgeSchemes.some((s) => s.id === defSc.id)
+      ) {
         ar.judgeSchemes.push(cloneDeep(defSc));
       }
     });
   }
 
   const activeSc = ar.judgeSchemes.find((s) => s.id === ar.activeJudgeSchemeId);
-  if (activeSc && (!ar.systemPrompt || ar.systemPrompt.indexOf('{{chat_vitals}}') === -1)) {
+  if (activeSc && (!ar.systemPrompt || !String(ar.systemPrompt).trim())) {
     ar.systemPrompt = activeSc.systemPrompt;
   }
 

@@ -335,7 +335,10 @@ export function renderProfilesTab(container) {
 
       <div>
         <label class="st-pr-label">方案定位与文风特点（供 AI 裁判结合模型名、预设状态智能调度）</label>
-        <input type="text" class="st-pr-input" data-prof-field="description" value="${escapeHtml(currentProf.description)}" placeholder="如：文笔细腻适合情感升温 / 逻辑强适合破局推进" />
+        <div class="st-pr-toolbar-row">
+          <input type="text" class="st-pr-input" data-prof-field="description" value="${escapeHtml(currentProf.description)}" placeholder="如：文笔细腻适合情感升温 / 逻辑强适合破局推进" style="flex:1;min-width:0;" />
+          <button class="st-pr-btn st-pr-btn-sm st-pr-btn-primary" data-action="save-profile-form">💾 保存</button>
+        </div>
       </div>
     </div>
     `
@@ -806,9 +809,12 @@ export function renderAiRouterTab(container) {
           <input type="checkbox" data-ai-field="enabled" ${cfg.enabled ? 'checked' : ''} style="margin:0;flex-shrink:0;" />
           <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">启用外置 AI 裁判（五维感知 · 仅在当前队列内调度）</span>
         </label>
-        <button class="st-pr-btn st-pr-btn-sm st-pr-btn-primary" data-action="test-ai-router" ${uiState.isRoutingBusy ? 'disabled' : ''}>
-          ${uiState.isRoutingBusy ? '⏳ 诊断中' : '🧠 立即测试'}
-        </button>
+        <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
+          <button class="st-pr-btn st-pr-btn-sm st-pr-btn-primary" data-action="save-ai-router-form">💾 保存</button>
+          <button class="st-pr-btn st-pr-btn-sm" data-action="test-ai-router" ${uiState.isRoutingBusy ? 'disabled' : ''}>
+            ${uiState.isRoutingBusy ? '⏳ 诊断中' : '🧠 测试'}
+          </button>
+        </div>
       </div>
 
       <div style="margin-bottom:6px;padding:6px 8px;border-radius:7px;background:var(--st-pr-bg);border:1px solid var(--st-pr-border);">
@@ -919,7 +925,10 @@ export function renderAiRouterTab(container) {
       </div>
 
       <div style="margin-bottom:6px;">
-        <label class="st-pr-label">裁判提示词（变量：{{candidates}}, {{chat_vitals}}, {{char_summary}}, {{judge_history}}, {{chat_history}}）</label>
+        <div class="st-pr-row" style="margin-bottom:2px;">
+          <label class="st-pr-label" style="margin:0;">裁判提示词（变量：{{candidates}}, {{chat_vitals}}, {{char_summary}}, {{judge_history}}, {{chat_history}}）</label>
+          <button class="st-pr-btn st-pr-btn-sm st-pr-btn-primary" data-action="save-ai-router-form" style="flex-shrink:0;">💾 保存</button>
+        </div>
         <textarea rows="3" class="st-pr-textarea" data-ai-field="systemPrompt">${escapeHtml(cfg.systemPrompt)}</textarea>
       </div>
 
@@ -1000,7 +1009,8 @@ export function renderRulesAndBackupTab(container) {
       </div>
       <div class="st-pr-toolbar-row">
         <input type="text" class="st-pr-input" data-fb-field="customImage" value="${escapeHtml(fb.customImage)}" placeholder="自定义图标 URL 或右侧上传" style="flex:1;min-width:0;" />
-        <button class="st-pr-btn st-pr-btn-sm st-pr-btn-primary" data-action="upload-ball-image">🖼️ 上传</button>
+        <button class="st-pr-btn st-pr-btn-sm st-pr-btn-primary" data-action="save-ball-settings">💾 保存</button>
+        <button class="st-pr-btn st-pr-btn-sm" data-action="upload-ball-image">🖼️ 上传</button>
         ${fb.customImage ? '<button class="st-pr-btn st-pr-btn-sm st-pr-btn-danger" data-action="clear-ball-image">默认</button>' : ''}
       </div>
     </div>
@@ -1023,7 +1033,10 @@ export function renderRulesAndBackupTab(container) {
     <div class="st-pr-section">
       <div class="st-pr-row" style="margin-bottom:6px;">
         <span style="font-weight:700;">情境关键词直达规则</span>
-        <button class="st-pr-btn st-pr-btn-sm st-pr-btn-primary" data-action="add-kw-rule">+ 新增规则</button>
+        <div style="display:flex;align-items:center;gap:4px;">
+          ${(state.keywordRules || []).length > 0 ? '<button class="st-pr-btn st-pr-btn-sm st-pr-btn-primary" data-action="save-kw-rules">💾 保存</button>' : ''}
+          <button class="st-pr-btn st-pr-btn-sm ${(state.keywordRules || []).length > 0 ? '' : 'st-pr-btn-primary'}" data-action="add-kw-rule">+ 新增规则</button>
+        </div>
       </div>
       <div style="display:flex;flex-direction:column;gap:5px;">
         ${rulesHtml || '<div style="font-size:11px;color:var(--st-pr-quote);">当对话出现指定关键词时，直接切入对应方案。</div>'}

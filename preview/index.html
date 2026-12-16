@@ -3,12 +3,12 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>智能轮询 (Smart Polling) v2.8.4 — SillyTavern / TauriTavern 原生扩展</title>
+    <title>智能轮询 (Smart Polling) v2.8.5 — SillyTavern / TauriTavern 原生扩展</title>
     <meta
       name="description"
       content="将智能轮询 v2.7.0 重构为标准 SillyTavern / TauriTavern 第三方扩展插件，支持 GitHub 维护、无感继承旧版数据与零构建自动更新。"
     />
-    <meta property="og:title" content="智能轮询 (Smart Polling) v2.8.4" />
+    <meta property="og:title" content="智能轮询 (Smart Polling) v2.8.5" />
     <meta
       property="og:description"
       content="SillyTavern / TauriTavern 原生第三方扩展插件，零构建 ES Modules，无感继承全部旧版数据。"
@@ -102,7 +102,7 @@
   <body>
     <main>
       <p class="meta">SillyTavern / TauriTavern 原生第三方扩展 · 零构建 ES Modules</p>
-      <h1>智能轮询 (Smart Polling) <span class="version">v2.8.4</span></h1>
+      <h1>智能轮询 (Smart Polling) <span class="version">v2.8.5</span></h1>
       <p class="desc">
         由个人自用酒馆助手脚本《智能轮询 v2.7.0》重构的原生第三方扩展插件。根目录直接提供
         <code>manifest.json</code>、<code>index.js</code>、<code>style.css</code> 与模块化
@@ -121,10 +121,12 @@
       </section>
 
       <section>
-        <h2>最近更新 · v2.8.4 (2026-12-16)</h2>
+        <h2>最近更新 · v2.8.5 (2026-12-16)</h2>
         <ul>
-          <li>修复多套轮询队列切换、新建、另存与删除时的引用串写 Bug：不再把旧队列覆盖到目标队列或让多套队列共享同一节点列表</li>
-          <li>新增安全队列切换函数 <code>switchActiveQueuePlan</code> 并加固状态初始化隔离，确保每套轮询队列完全独立修改</li>
+          <li>在「轮询方案」「AI 裁判」「悬浮球图标」「情境关键词规则」各编辑区域新增显式 <code>💾 保存</code> 按钮，并在切页、测试、拉取模型前自动抓取未失焦输入框，彻底杜绝改动丢失</li>
+          <li>修复删除队列节点时当前指针错位，以及删除轮询方案时自动级联清理所有队列与关键词规则中的失效引用</li>
+          <li>修复 AI 裁判方案删除内置方案重载复活、自定义提示词被覆盖、删除方案时 URL/Key/模型串写问题</li>
+          <li>为报错自动切换增加 2.5 秒防抖与网络/反代断连捕获（忽略手动中断）；修复连续快切预设条目状态时旧定时器覆盖问题；优化密钥轮换去重与移动端备份导出稳定性</li>
         </ul>
       </section>
     </main>

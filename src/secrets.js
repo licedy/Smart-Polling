@@ -222,24 +222,26 @@ export async function rotateTavernSecretById(source, targetSecretId, targetSecre
   const doc = getHostDocument();
   const keyField = getSecretKeyNameForSource(source || 'custom');
 
-  try {
-    await win.fetch('/api/secrets/rotate', {
-      method: 'POST',
-      headers: Object.assign({}, getTavernRequestHeaders(), {
-        'Content-Type': 'application/json',
-      }),
-      body: JSON.stringify({
-        key: keyField,
-        id: targetSecretId,
-      }),
-    });
-  } catch (_) {}
-
+  let rotatedViaModule = false;
   try {
     const mod = await getSecretsModule();
     if (mod) {
       if (typeof mod.rotateSecret === 'function') {
         await mod.rotateSecret(keyField, targetSecretId);
+        rotatedViaModule = true;
+      }
+      if (!rotatedViaModule) {
+        await win.fetch('/api/secrets/rotate', {
+          method: 'POST',
+          headers: Object.assign({}, getTavernRequestHeaders(), {
+            'Content-Type': 'application/json',
+          }),
+          body: JSON.stringify({
+            key: keyField,
+            id: targetSecretId,
+          }),
+        });
+        rotatedViaModule = true;
       }
       if (typeof mod.readSecretState === 'function') {
         await mod.readSecretState();
@@ -252,6 +254,21 @@ export async function rotateTavernSecretById(source, targetSecretId, targetSecre
       }
     }
   } catch (_) {}
+
+  if (!rotatedViaModule) {
+    try {
+      await win.fetch('/api/secrets/rotate', {
+        method: 'POST',
+        headers: Object.assign({}, getTavernRequestHeaders(), {
+          'Content-Type': 'application/json',
+        }),
+        body: JSON.stringify({
+          key: keyField,
+          id: targetSecretId,
+        }),
+      });
+    } catch (_) {}
+  }
 
   let finalLabel = targetSecretLabel || '';
   if (cachedSecretState && Array.isArray(cachedSecretState[keyField])) {

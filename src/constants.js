@@ -6,7 +6,7 @@
 export const EXTENSION_NAME = 'st-smart-polling';
 export const DISPLAY_NAME = '智能轮询';
 export const SCRIPT_ID = 'st-preset-api-router-v1';
-export const VERSION = '2.8.4';
+export const VERSION = '2.8.5';
 
 /**
  * 与原脚本保持完全一致的持久化键名，确保直接继承 settings.json 与 localStorage 全部数据

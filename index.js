@@ -57,6 +57,7 @@ import { applyPanelThemeAttr } from './src/ui/theme.js';
 const runtimeCleanupFns = [];
 let initialized = false;
 let lastHandledMessageStamp = 0;
+let lastFailoverStamp = 0;
 
 /**
  * 确保样式表已加载（SillyTavern 通常按 manifest.json 自动加载 style.css；此函数作为兜底保障）
@@ -222,26 +223,46 @@ function bindTavernEvents() {
     } catch (_) {}
   }
 
-  // 报错自动切下一节点 (failoverEnabled)：监听对话补全生成接口 HTTP >= 400
+  // 报错自动切下一节点 (failoverEnabled)：监听对话补全生成接口 HTTP >= 400 及断网/反代异常（带 2.5s 防抖，忽略手动中止 AbortError）
+  const triggerFailoverWithCooldown = (reasonText, toastMsg) => {
+    const st = getState();
+    if (!st.pollingEnabled || !st.failoverEnabled) return;
+    const now = Date.now();
+    if (now - lastFailoverStamp < 2500) return;
+    lastFailoverStamp = now;
+    uiState.statusBannerText = `⚠️ ${reasonText}，已自动故障切换下一节点`;
+    showToast('warning', toastMsg, '⚡ 智能轮询故障切换', { timeOut: 2200 });
+    stepToNextQueueNode('', `报错自动切换(${reasonText})`);
+  };
+
   const origFetch = win.fetch;
   if (typeof origFetch === 'function' && !win.__ST_SMART_POLLING_FETCH_WRAPPED__) {
     win.__ST_SMART_POLLING_FETCH_WRAPPED__ = true;
     const wrappedFetch = async function (...args) {
-      const response = await origFetch.apply(this, args);
+      const reqUrl = typeof args[0] === 'string' ? args[0] : (args[0] && args[0].url) || '';
+      const isGenerateReq = reqUrl.includes('/api/backends/chat-completions/generate');
       try {
-        const st = getState();
-        if (st.pollingEnabled && st.failoverEnabled && response && !response.ok && response.status >= 400) {
-          const reqUrl = typeof args[0] === 'string' ? args[0] : (args[0] && args[0].url) || '';
-          if (reqUrl.includes('/api/backends/chat-completions/generate')) {
-            uiState.statusBannerText = `⚠️ 生成接口返回 HTTP ${response.status}，自动故障切换下一节点`;
-            showToast('warning', `HTTP ${response.status}，已自动切换到下一轮询节点`, '⚡ 智能轮询故障切换', {
-              timeOut: 2200,
-            });
-            stepToNextQueueNode('', `报错自动切换(HTTP ${response.status})`);
-          }
+        const response = await origFetch.apply(this, args);
+        if (isGenerateReq && response && !response.ok && response.status >= 400) {
+          try {
+            triggerFailoverWithCooldown(
+              `HTTP ${response.status}`,
+              `HTTP ${response.status}，已自动切换到下一轮询节点`,
+            );
+          } catch (_) {}
         }
-      } catch (_) {}
-      return response;
+        return response;
+      } catch (err) {
+        if (isGenerateReq && (!err || err.name !== 'AbortError')) {
+          try {
+            triggerFailoverWithCooldown(
+              '网络/反代连接异常',
+              '连接中断或反代未响应，已自动切换到下一轮询节点',
+            );
+          } catch (_) {}
+        }
+        throw err;
+      }
     };
     win.fetch = wrappedFetch;
     runtimeCleanupFns.push(() => {

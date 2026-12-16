@@ -50,6 +50,205 @@ import { applyPanelThemeAttr } from './theme.js';
 /** @type {Array<() => void>} */
 const panelCleanupFns = [];
 
+function applyJudgeSchemeToRouter(aiRouter, scheme) {
+  if (!aiRouter || !scheme) return;
+  aiRouter.activeJudgeSchemeId = scheme.id;
+  aiRouter.apiUrl = scheme.apiUrl !== undefined ? scheme.apiUrl : '';
+  aiRouter.apiKey = scheme.apiKey !== undefined ? scheme.apiKey : '';
+  aiRouter.model = scheme.model !== undefined ? scheme.model : '';
+  aiRouter.availableModels = Array.isArray(scheme.availableModels)
+    ? cloneDeep(scheme.availableModels)
+    : [];
+  aiRouter.systemPrompt = scheme.systemPrompt !== undefined ? scheme.systemPrompt : '';
+  aiRouter.temperature =
+    typeof scheme.temperature === 'number' && !Number.isNaN(scheme.temperature)
+      ? scheme.temperature
+      : 0.15;
+  aiRouter.contextMessagesCount = scheme.contextMessagesCount || 4;
+  if (scheme.perMessageCharLimit) aiRouter.perMessageCharLimit = scheme.perMessageCharLimit;
+  if (scheme.mode) aiRouter.mode = scheme.mode;
+  if (scheme.judgeIntervalTurns) aiRouter.judgeIntervalTurns = scheme.judgeIntervalTurns;
+  if (scheme.minTurnsBeforeSwitch) aiRouter.minTurnsBeforeSwitch = scheme.minTurnsBeforeSwitch;
+  if (scheme.maxTurnsSameProfile !== undefined) {
+    aiRouter.maxTurnsSameProfile = scheme.maxTurnsSameProfile;
+  }
+  if (scheme.readCharCard !== undefined) aiRouter.readCharCard = Boolean(scheme.readCharCard);
+  if (scheme.analyzeTextVitals !== undefined) {
+    aiRouter.analyzeTextVitals = Boolean(scheme.analyzeTextVitals);
+  }
+}
+
+function syncRouterToActiveJudgeScheme(aiRouter) {
+  if (!aiRouter || !Array.isArray(aiRouter.judgeSchemes)) return;
+  const activeSc = aiRouter.judgeSchemes.find((s) => s.id === aiRouter.activeJudgeSchemeId);
+  if (!activeSc) return;
+  activeSc.apiUrl = aiRouter.apiUrl || '';
+  activeSc.apiKey = aiRouter.apiKey || '';
+  activeSc.model = aiRouter.model || '';
+  activeSc.availableModels = Array.isArray(aiRouter.availableModels)
+    ? cloneDeep(aiRouter.availableModels)
+    : [];
+  activeSc.systemPrompt = aiRouter.systemPrompt || '';
+  activeSc.temperature = aiRouter.temperature;
+  activeSc.contextMessagesCount = aiRouter.contextMessagesCount;
+  activeSc.perMessageCharLimit = aiRouter.perMessageCharLimit;
+  activeSc.mode = aiRouter.mode;
+  activeSc.judgeIntervalTurns = aiRouter.judgeIntervalTurns;
+  activeSc.minTurnsBeforeSwitch = aiRouter.minTurnsBeforeSwitch;
+  activeSc.maxTurnsSameProfile = aiRouter.maxTurnsSameProfile;
+  activeSc.readCharCard = aiRouter.readCharCard;
+  activeSc.analyzeTextVitals = aiRouter.analyzeTextVitals;
+}
+
+/**
+ * 将当前面板 DOM 中尚未触发 change 的输入框内容立即同步到 state，
+ * 防止用户改完输入框直接点保存/测试/切页导致改动丢失。
+ * @param {HTMLElement | null} bodyEl
+ * @returns {boolean} 是否有字段值发生变更
+ */
+function flushVisibleInputsToState(bodyEl) {
+  if (!bodyEl) return false;
+  const st = getState();
+  let changed = false;
+
+  // 1. 轮询方案表单
+  const profInputs = bodyEl.querySelectorAll('[data-prof-field]');
+  if (profInputs.length > 0) {
+    const prof = getProfileById(uiState.editingProfileId);
+    if (prof) {
+      profInputs.forEach((node) => {
+        const el = /** @type {HTMLInputElement & HTMLSelectElement} */ (node);
+        const field = el.getAttribute('data-prof-field');
+        if (!field || el.disabled) return;
+        const nextVal = el.value;
+        if (prof[field] !== nextVal) {
+          prof[field] = nextVal;
+          changed = true;
+          if (field === 'presetName') {
+            prof.entryStateVersionId = '';
+            prof.entryStateVersionName = '';
+          } else if (field === 'entryStateVersionId') {
+            const selOpt = el.options && el.selectedIndex >= 0 ? el.options[el.selectedIndex] : null;
+            prof.entryStateVersionName = selOpt ? selOpt.getAttribute('data-ver-name') || '' : '';
+          }
+        }
+      });
+    }
+  }
+
+  // 2. AI 裁判表单（注意 data-ai-field="model" 同时存在于下拉框与手填输入框，以手填输入框优先）
+  const aiInputs = bodyEl.querySelectorAll('[data-ai-field]');
+  if (aiInputs.length > 0) {
+    let modelTextVal = null;
+    let modelSelectVal = null;
+    aiInputs.forEach((node) => {
+      const el = /** @type {HTMLInputElement & HTMLSelectElement & HTMLTextAreaElement} */ (node);
+      const field = el.getAttribute('data-ai-field');
+      if (!field || el.disabled) return;
+      if (field === 'model') {
+        if (el.tagName === 'INPUT') {
+          modelTextVal = el.value.trim();
+        } else if (el.tagName === 'SELECT') {
+          modelSelectVal = el.value.trim();
+        }
+        return;
+      }
+      let nextVal;
+      if (el.type === 'checkbox') {
+        nextVal = Boolean(el.checked);
+      } else if (el.type === 'number') {
+        const parsed = parseFloat(el.value);
+        nextVal = Number.isNaN(parsed) ? 0 : parsed;
+      } else {
+        nextVal = el.value;
+      }
+      if (st.aiRouter[field] !== nextVal) {
+        st.aiRouter[field] = nextVal;
+        changed = true;
+      }
+    });
+    const resolvedModel = modelTextVal !== null ? modelTextVal : modelSelectVal;
+    if (resolvedModel !== null && st.aiRouter.model !== resolvedModel) {
+      st.aiRouter.model = resolvedModel;
+      changed = true;
+    }
+    if (changed) {
+      syncRouterToActiveJudgeScheme(st.aiRouter);
+    }
+  }
+
+  // 3. 悬浮球设置
+  const fbInputs = bodyEl.querySelectorAll('[data-fb-field]');
+  if (fbInputs.length > 0) {
+    let fbChanged = false;
+    fbInputs.forEach((node) => {
+      const el = /** @type {HTMLInputElement} */ (node);
+      const field = el.getAttribute('data-fb-field');
+      if (!field || el.disabled) return;
+      let nextVal;
+      if (el.type === 'checkbox') {
+        nextVal = Boolean(el.checked);
+      } else if (el.type === 'range' || el.type === 'number') {
+        const parsed = parseFloat(el.value);
+        nextVal = Number.isNaN(parsed) ? st.floatingBall[field] : parsed;
+      } else {
+        nextVal = el.value.trim();
+      }
+      if (st.floatingBall[field] !== nextVal) {
+        st.floatingBall[field] = nextVal;
+        fbChanged = true;
+        changed = true;
+      }
+    });
+    if (fbChanged) {
+      fingerprints.floatingBall = '';
+    }
+  }
+
+  // 4. 队列节点轮数输入框
+  bodyEl.querySelectorAll('[data-action="change-node-repeat"]').forEach((node) => {
+    const el = /** @type {HTMLInputElement} */ (node);
+    const idx = parseInt(el.getAttribute('data-idx') || '', 10);
+    if (Number.isNaN(idx) || !st.queue[idx]) return;
+    const nextRepeat = Math.max(1, parseInt(el.value, 10) || 1);
+    if (st.queue[idx].repeatCount !== nextRepeat) {
+      st.queue[idx].repeatCount = nextRepeat;
+      changed = true;
+    }
+  });
+
+  // 5. 关键词直达规则
+  bodyEl.querySelectorAll('[data-action="edit-kw-pattern"]').forEach((node) => {
+    const el = /** @type {HTMLInputElement} */ (node);
+    const idx = parseInt(el.getAttribute('data-idx') || '', 10);
+    if (Number.isNaN(idx) || !st.keywordRules[idx]) return;
+    if (st.keywordRules[idx].pattern !== el.value) {
+      st.keywordRules[idx].pattern = el.value;
+      changed = true;
+    }
+  });
+  bodyEl.querySelectorAll('[data-action="edit-kw-target"]').forEach((node) => {
+    const el = /** @type {HTMLSelectElement} */ (node);
+    const idx = parseInt(el.getAttribute('data-idx') || '', 10);
+    if (Number.isNaN(idx) || !st.keywordRules[idx]) return;
+    if (st.keywordRules[idx].targetProfileId !== el.value) {
+      st.keywordRules[idx].targetProfileId = el.value;
+      changed = true;
+    }
+  });
+  bodyEl.querySelectorAll('[data-action="toggle-kw-rule"]').forEach((node) => {
+    const el = /** @type {HTMLInputElement} */ (node);
+    const idx = parseInt(el.getAttribute('data-idx') || '', 10);
+    if (Number.isNaN(idx) || !st.keywordRules[idx]) return;
+    if (st.keywordRules[idx].enabled !== Boolean(el.checked)) {
+      st.keywordRules[idx].enabled = Boolean(el.checked);
+      changed = true;
+    }
+  });
+
+  return changed;
+}
+
 export function syncHeaderAndBadgesInPlace() {
   const doc = getHostDocument();
   const state = getState();
@@ -426,20 +625,26 @@ export function mountPanelDOM() {
     saveState();
   });
 
+  const bodyEl = panel.querySelector('#st-pr-panel-body');
+
   panel.querySelector('#st-pr-close-btn').addEventListener('click', () => {
+    if (flushVisibleInputsToState(bodyEl)) saveState();
     togglePanel(false);
   });
 
   panel.querySelector('#st-pr-toggle-polling-btn').addEventListener('click', () => {
+    if (flushVisibleInputsToState(bodyEl)) saveState();
     togglePollingDirect();
   });
 
   panel.querySelector('#st-pr-step-btn').addEventListener('click', () => {
+    if (flushVisibleInputsToState(bodyEl)) saveState();
     stepToNextQueueNode();
   });
 
   panel.querySelectorAll('.st-pr-tab-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
+      if (flushVisibleInputsToState(bodyEl)) saveState();
       uiState.activeTab = btn.getAttribute('data-tab-target') || 'queue';
       uiState.inlinePromptMode = '';
       if (uiState.activeTab === 'api_lib' || uiState.activeTab === 'profiles') {
@@ -452,8 +657,6 @@ export function mountPanelDOM() {
       renderActiveTabIfNeeded();
     });
   });
-
-  const bodyEl = panel.querySelector('#st-pr-panel-body');
 
   bodyEl.addEventListener('click', async (e) => {
     const target = /** @type {HTMLElement} */ (e.target);
@@ -525,19 +728,23 @@ export function mountPanelDOM() {
         renderActiveTabIfNeeded();
       }
     } else if (action === 'toggle-inject-rules') {
+      flushVisibleInputsToState(bodyEl);
       st.aiRouter.injectRulesExpanded = !st.aiRouter.injectRulesExpanded;
       saveState();
       renderActiveTabIfNeeded();
     } else if (action === 'toggle-live-preview') {
+      flushVisibleInputsToState(bodyEl);
       st.aiRouter.livePreviewExpanded = !st.aiRouter.livePreviewExpanded;
       saveState();
       renderActiveTabIfNeeded();
     } else if (action === 'refresh-live-preview') {
+      if (flushVisibleInputsToState(bodyEl)) saveState();
       bumpStateRev();
       fingerprints.aiRouterTab = '';
       renderActiveTabIfNeeded();
     } else if (action === 'reset-inject-rules') {
       Object.assign(st.aiRouter, cloneDeep(DEFAULT_INJECT_RULES));
+      syncRouterToActiveJudgeScheme(st.aiRouter);
       uiState.statusBannerText = '✅ 已恢复所有裁判注入规则、阈值与话术模板为默认值';
       saveState();
       renderActiveTabIfNeeded();
@@ -658,7 +865,15 @@ export function mountPanelDOM() {
         uiState.statusBannerText = '提示：请确保已启用《预设条目状态管理》扩展或脚本';
         syncHeaderAndBadgesInPlace();
       }
+    } else if (action === 'save-profile-form') {
+      flushVisibleInputsToState(bodyEl);
+      flushLocalSaveNow();
+      const prof = getProfileById(uiState.editingProfileId);
+      uiState.statusBannerText = `💾 已保存轮询方案：「${prof ? prof.name : ''}」`;
+      bumpStateRev();
+      renderActiveTabIfNeeded();
     } else if (action === 'prompt-save-as-profile') {
+      if (flushVisibleInputsToState(bodyEl)) saveState();
       const srcProf = getProfileById(uiState.editingProfileId);
       if (!srcProf) return;
       uiState.inlinePromptMode = 'save_as_profile';
@@ -699,7 +914,15 @@ export function mountPanelDOM() {
       st.currentStepInNode = 0;
       saveState();
       renderActiveTabIfNeeded();
+    } else if (action === 'save-ai-router-form') {
+      flushVisibleInputsToState(bodyEl);
+      syncRouterToActiveJudgeScheme(st.aiRouter);
+      flushLocalSaveNow();
+      uiState.statusBannerText = '💾 已保存 AI 裁判配置与当前方案';
+      bumpStateRev();
+      renderActiveTabIfNeeded();
     } else if (action === 'prompt-save-as-judge-scheme') {
+      if (flushVisibleInputsToState(bodyEl)) saveState();
       const schemes = st.aiRouter.judgeSchemes || DEFAULT_JUDGE_SCHEMES;
       const cur = schemes.find((s) => s.id === st.aiRouter.activeJudgeSchemeId) || schemes[0];
       uiState.inlinePromptMode = 'save_as_judge_scheme';
@@ -720,16 +943,21 @@ export function mountPanelDOM() {
         syncHeaderAndBadgesInPlace();
         return;
       }
-      st.aiRouter.judgeSchemes = schemes.filter((s) => s.id !== st.aiRouter.activeJudgeSchemeId);
+      const deletedId = st.aiRouter.activeJudgeSchemeId;
+      if (DEFAULT_JUDGE_SCHEMES.some((def) => def.id === deletedId)) {
+        if (!Array.isArray(st.aiRouter.deletedBuiltInSchemeIds)) {
+          st.aiRouter.deletedBuiltInSchemeIds = [];
+        }
+        if (!st.aiRouter.deletedBuiltInSchemeIds.includes(deletedId)) {
+          st.aiRouter.deletedBuiltInSchemeIds.push(deletedId);
+        }
+      }
+      st.aiRouter.judgeSchemes = schemes.filter((s) => s.id !== deletedId);
       const first = st.aiRouter.judgeSchemes[0];
-      st.aiRouter.activeJudgeSchemeId = first.id;
-      st.aiRouter.apiUrl = first.apiUrl || st.aiRouter.apiUrl;
-      st.aiRouter.apiKey = first.apiKey || st.aiRouter.apiKey;
-      st.aiRouter.model = first.model || st.aiRouter.model;
-      st.aiRouter.availableModels = first.availableModels || [];
-      st.aiRouter.systemPrompt = first.systemPrompt;
-      st.aiRouter.temperature = first.temperature;
-      st.aiRouter.contextMessagesCount = first.contextMessagesCount;
+      if (first) {
+        applyJudgeSchemeToRouter(st.aiRouter, first);
+      }
+      uiState.statusBannerText = `🗑️ 已删除裁判方案，当前切换为：「${first ? first.name : ''}」`;
       saveState();
       renderActiveTabIfNeeded();
     } else if (action === 'move-up' && idx > 0) {
@@ -759,13 +987,21 @@ export function mountPanelDOM() {
       saveState();
       renderActiveTabIfNeeded();
     } else if (action === 'delete-node' && !Number.isNaN(idx)) {
-      st.queue.splice(idx, 1);
-      if (st.currentQueueIndex >= st.queue.length) {
-        st.currentQueueIndex = Math.max(0, st.queue.length - 1);
+      if (idx >= 0 && idx < st.queue.length) {
+        st.queue.splice(idx, 1);
+        if (idx < st.currentQueueIndex) {
+          st.currentQueueIndex = Math.max(0, st.currentQueueIndex - 1);
+        } else if (idx === st.currentQueueIndex) {
+          st.currentStepInNode = 0;
+          if (st.currentQueueIndex >= st.queue.length) {
+            st.currentQueueIndex = Math.max(0, st.queue.length - 1);
+          }
+        }
+        saveState();
+        renderActiveTabIfNeeded();
       }
-      saveState();
-      renderActiveTabIfNeeded();
     } else if (action === 'create-profile') {
+      if (flushVisibleInputsToState(bodyEl)) saveState();
       const newId = `prof_${Date.now()}`;
       const activePreset = getCurrentActivePresetNameFromDOM();
       st.profiles.push({
@@ -786,11 +1022,59 @@ export function mountPanelDOM() {
         syncHeaderAndBadgesInPlace();
         return;
       }
-      st.profiles = st.profiles.filter((p) => p.id !== uiState.editingProfileId);
+      const deletedProfId = uiState.editingProfileId;
+      const deletedProf = getProfileById(deletedProfId);
+      st.profiles = st.profiles.filter((p) => p.id !== deletedProfId);
       uiState.editingProfileId = st.profiles[0].id;
+
+      // 级联清理所有轮询队列与关键词规则中指向已删除方案的悬空引用
+      let removedNodeCount = 0;
+      let removedRuleCount = 0;
+      (st.queuePlans || []).forEach((qp) => {
+        if (!Array.isArray(qp.items)) return;
+        const isActivePlan = qp.id === st.activeQueuePlanId;
+        const origActiveIdx = st.currentQueueIndex;
+        let removedBeforeActive = 0;
+        let activeNodeRemoved = false;
+        const nextItems = [];
+        qp.items.forEach((item, itemIdx) => {
+          if (item && item.profileId === deletedProfId) {
+            removedNodeCount += 1;
+            if (isActivePlan) {
+              if (itemIdx < origActiveIdx) removedBeforeActive += 1;
+              else if (itemIdx === origActiveIdx) activeNodeRemoved = true;
+            }
+          } else {
+            nextItems.push(item);
+          }
+        });
+        qp.items = nextItems;
+        if (isActivePlan) {
+          st.queue = qp.items;
+          st.currentQueueIndex = Math.max(0, origActiveIdx - removedBeforeActive);
+          if (activeNodeRemoved) st.currentStepInNode = 0;
+          if (st.currentQueueIndex >= st.queue.length) {
+            st.currentQueueIndex = Math.max(0, st.queue.length - 1);
+            st.currentStepInNode = 0;
+          }
+        }
+      });
+      if (Array.isArray(st.keywordRules)) {
+        const beforeRules = st.keywordRules.length;
+        st.keywordRules = st.keywordRules.filter((r) => r && r.targetProfileId !== deletedProfId);
+        removedRuleCount = beforeRules - st.keywordRules.length;
+      }
+      if (st.aiRouter && st.aiRouter.currentActiveProfileId === deletedProfId) {
+        st.aiRouter.currentActiveProfileId = st.profiles[0].id;
+      }
+      const cleanNotes = [];
+      if (removedNodeCount > 0) cleanNotes.push(`清理 ${removedNodeCount} 个失效队列节点`);
+      if (removedRuleCount > 0) cleanNotes.push(`清理 ${removedRuleCount} 条关键词规则`);
+      uiState.statusBannerText = `🗑️ 已删除轮询方案：「${deletedProf ? deletedProf.name : ''}」${cleanNotes.length ? `（已自动${cleanNotes.join('、')}）` : ''}`;
       saveState();
       renderActiveTabIfNeeded();
     } else if (action === 'sync-current-tavern-preset') {
+      flushVisibleInputsToState(bodyEl);
       const prof = getProfileById(uiState.editingProfileId);
       const activePreset = getCurrentActivePresetNameFromDOM();
       if (prof && activePreset) {
@@ -802,12 +1086,14 @@ export function mountPanelDOM() {
         renderActiveTabIfNeeded();
       }
     } else if (action === 'apply-profile-now') {
+      if (flushVisibleInputsToState(bodyEl)) saveState();
       const prof = getProfileById(uiState.editingProfileId);
       if (prof) {
         await applyProfileToTavern(prof, '手动测试');
       }
     } else if (action === 'pull-ai-router-models') {
       if (uiState.isPullingJudgeModels) return;
+      if (flushVisibleInputsToState(bodyEl)) saveState();
       const cleanUrl = String(st.aiRouter.apiUrl || '').trim();
       if (!cleanUrl) {
         uiState.statusBannerText = '⚠️ 请先填写外置裁判 API 地址 (URL)';
@@ -825,13 +1111,7 @@ export function mountPanelDOM() {
         if (!st.aiRouter.model || !list.includes(st.aiRouter.model)) {
           st.aiRouter.model = list[0];
         }
-        const activeSc = (st.aiRouter.judgeSchemes || []).find(
-          (s) => s.id === st.aiRouter.activeJudgeSchemeId,
-        );
-        if (activeSc) {
-          activeSc.availableModels = list;
-          activeSc.model = st.aiRouter.model;
-        }
+        syncRouterToActiveJudgeScheme(st.aiRouter);
         uiState.statusBannerText = `✅ 外置裁判已成功拉取 ${list.length} 个模型`;
       } else {
         uiState.statusBannerText = '⚠️ 未能从该外置 URL 拉取到模型列表，请检查 URL 与 Key 或直接手填模型名';
@@ -839,7 +1119,15 @@ export function mountPanelDOM() {
       saveState();
       renderActiveTabIfNeeded();
     } else if (action === 'test-ai-router') {
+      if (flushVisibleInputsToState(bodyEl)) saveState();
       await triggerAiJudge({ triggerLabel: '手动测试' });
+    } else if (action === 'save-ball-settings') {
+      flushVisibleInputsToState(bodyEl);
+      fingerprints.floatingBall = '';
+      flushLocalSaveNow();
+      uiState.statusBannerText = '💾 已保存悬浮球设置';
+      bumpStateRev();
+      renderActiveTabIfNeeded();
     } else if (action === 'upload-ball-image') {
       const fileInput = doc.createElement('input');
       fileInput.type = 'file';
@@ -868,15 +1156,24 @@ export function mountPanelDOM() {
       fileInput.click();
     } else if (action === 'clear-ball-image') {
       st.floatingBall.customImage = '';
+      fingerprints.floatingBall = '';
       saveState();
       renderActiveTabIfNeeded();
     } else if (action === 'sync-to-tavern-settings-now') {
+      flushVisibleInputsToState(bodyEl);
       flushLocalSaveNow();
       uiState.syncStatusText = `✅ 已写入酒馆原生 settings.json (${new Date().toLocaleTimeString()}) · TT酒馆数据转移时自动携带`;
       uiState.statusBannerText = '💾 已写入酒馆原生设置 (extension_settings)，数据转移即可同步';
       bumpStateRev();
       renderActiveTabIfNeeded();
+    } else if (action === 'save-kw-rules') {
+      flushVisibleInputsToState(bodyEl);
+      flushLocalSaveNow();
+      uiState.statusBannerText = `💾 已保存 ${st.keywordRules.length} 条关键词直达规则`;
+      bumpStateRev();
+      renderActiveTabIfNeeded();
     } else if (action === 'add-kw-rule') {
+      flushVisibleInputsToState(bodyEl);
       st.keywordRules.push({
         id: `kw_${Date.now()}`,
         pattern: '',
@@ -886,17 +1183,19 @@ export function mountPanelDOM() {
       saveState();
       renderActiveTabIfNeeded();
     } else if (action === 'delete-kw-rule' && !Number.isNaN(idx)) {
+      flushVisibleInputsToState(bodyEl);
       st.keywordRules.splice(idx, 1);
       saveState();
       renderActiveTabIfNeeded();
     } else if (action === 'export-config') {
+      if (flushVisibleInputsToState(bodyEl)) saveState();
       const blob = new Blob([JSON.stringify(st, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = doc.createElement('a');
       a.href = url;
       a.download = `智能轮询_v${VERSION}_配置备份.json`;
       a.click();
-      URL.revokeObjectURL(url);
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
     } else if (action === 'import-config') {
       const fileInput = doc.createElement('input');
       fileInput.type = 'file';
@@ -980,6 +1279,7 @@ export function mountPanelDOM() {
       return;
     }
     if (t.id === 'st-pr-profile-selector') {
+      if (flushVisibleInputsToState(bodyEl)) saveState();
       uiState.editingProfileId = t.value;
       uiState.inlinePromptMode = '';
       bumpStateRev();
@@ -987,27 +1287,12 @@ export function mountPanelDOM() {
       return;
     }
     if (t.id === 'st-pr-judge-scheme-selector') {
+      flushVisibleInputsToState(bodyEl);
+      syncRouterToActiveJudgeScheme(st.aiRouter);
       const schemes = st.aiRouter.judgeSchemes || DEFAULT_JUDGE_SCHEMES;
       const chosen = schemes.find((s) => s.id === t.value);
       if (chosen) {
-        st.aiRouter.activeJudgeSchemeId = chosen.id;
-        if (chosen.apiUrl !== undefined) st.aiRouter.apiUrl = chosen.apiUrl;
-        if (chosen.apiKey !== undefined) st.aiRouter.apiKey = chosen.apiKey;
-        if (chosen.model !== undefined) st.aiRouter.model = chosen.model;
-        if (Array.isArray(chosen.availableModels)) {
-          st.aiRouter.availableModels = chosen.availableModels;
-        }
-        st.aiRouter.systemPrompt = chosen.systemPrompt;
-        st.aiRouter.temperature = chosen.temperature;
-        st.aiRouter.contextMessagesCount = chosen.contextMessagesCount || 4;
-        if (chosen.mode) st.aiRouter.mode = chosen.mode;
-        if (chosen.judgeIntervalTurns) st.aiRouter.judgeIntervalTurns = chosen.judgeIntervalTurns;
-        if (chosen.minTurnsBeforeSwitch) {
-          st.aiRouter.minTurnsBeforeSwitch = chosen.minTurnsBeforeSwitch;
-        }
-        if (chosen.maxTurnsSameProfile !== undefined) {
-          st.aiRouter.maxTurnsSameProfile = chosen.maxTurnsSameProfile;
-        }
+        applyJudgeSchemeToRouter(st.aiRouter, chosen);
         uiState.statusBannerText = `⚖️ 已切换裁判方案：「${chosen.name}」`;
         saveState();
         renderActiveTabIfNeeded();
@@ -1068,23 +1353,7 @@ export function mountPanelDOM() {
         st.aiRouter[aiField] = t.value;
       }
 
-      const activeSc = (st.aiRouter.judgeSchemes || []).find(
-        (s) => s.id === st.aiRouter.activeJudgeSchemeId,
-      );
-      if (activeSc) {
-        activeSc.apiUrl = st.aiRouter.apiUrl;
-        activeSc.apiKey = st.aiRouter.apiKey;
-        activeSc.model = st.aiRouter.model;
-        activeSc.systemPrompt = st.aiRouter.systemPrompt;
-        activeSc.temperature = st.aiRouter.temperature;
-        activeSc.contextMessagesCount = st.aiRouter.contextMessagesCount;
-        activeSc.mode = st.aiRouter.mode;
-        activeSc.judgeIntervalTurns = st.aiRouter.judgeIntervalTurns;
-        activeSc.minTurnsBeforeSwitch = st.aiRouter.minTurnsBeforeSwitch;
-        activeSc.maxTurnsSameProfile = st.aiRouter.maxTurnsSameProfile;
-        activeSc.readCharCard = st.aiRouter.readCharCard;
-        activeSc.analyzeTextVitals = st.aiRouter.analyzeTextVitals;
-      }
+      syncRouterToActiveJudgeScheme(st.aiRouter);
       saveState();
       renderActiveTabIfNeeded();
     }
